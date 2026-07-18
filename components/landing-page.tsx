@@ -34,20 +34,20 @@ const evidence = [
 
 const capabilities = [
   {
-    title: "Collect public reports in one queue",
-    copy: "Text, photos, voice notes, transcripts, and field notes arrive as raw evidence. Operators can still inspect the original submission.",
+    title: "Keep every report in one queue",
+    copy: "Texts, photos, voice notes, transcripts, and field notes arrive together. Operators can open the original report at any time.",
     icon: Radio,
     detail: "Text · voice · photo · transcript"
   },
   {
-    title: "Form incidents only when the evidence is strong",
-    copy: "MOSAIC checks location, time, landmarks, and report meaning. Clear matches merge; uncertain matches stay in review.",
+    title: "Group reports about the same incident",
+    copy: "MOSAIC compares location, time, landmarks, and content. It merges strong matches and sends uncertain ones to review.",
     icon: GitMerge,
     detail: "Place · time · landmarks · meaning"
   },
   {
-    title: "Draft a response for human approval",
-    copy: "Deterministic playbook rules recommend teams and equipment, then compare the plan against available resources.",
+    title: "Prepare a response for review",
+    copy: "The playbook sets the resource quantities. MOSAIC checks what is available before an operator approves the plan.",
     icon: ShieldCheck,
     detail: "Playbook rules · inventory · approval"
   }
@@ -61,10 +61,10 @@ const reportGuidance = [
 ];
 
 const workflow = [
-  ["Someone reports conditions", "A text report, recording, photo, transcript, or field note enters the same intake pipeline."],
-  ["The system extracts facts", "Incident type, location, time, victims, hazards, and access problems become editable fields."],
-  ["Matching reports become one incident", "The dashboard shows the reason for the merge and flags conflicting details."],
-  ["Operators approve the response", "Playbook rules and inventory checks produce an action card a person can edit or reject."]
+  ["A report comes in", "People can submit a text, recording, photo, transcript, or field note."],
+  ["MOSAIC pulls out the facts", "The report becomes editable fields for location, incident type, victims, hazards, and access problems."],
+  ["Related reports are grouped", "MOSAIC explains the match and keeps conflicting details visible."],
+  ["An operator decides what happens next", "The action card uses playbook rules and current inventory. An operator can edit or reject it."]
 ] as const;
 
 type LandingTab = "overview" | "capabilities" | "workflow" | "report";
@@ -236,20 +236,19 @@ export function LandingPage() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, ease: [0.22, 0.08, 0.16, 1] }}
           >
-            <p className="hero-kicker">Public reports → verified incidents → approved response</p>
+            <p className="hero-kicker">For teams sorting incoming emergency reports</p>
             <h1>From reports to response.</h1>
             <p className="hero-lede">
-              MOSAIC takes texts, photos, voice notes, transcripts, and responder updates, extracts the key facts,
-              groups reports that describe the same emergency, and gives operators a clear action card to approve.
+              MOSAIC groups texts, photos, voice notes, and field updates that describe the same emergency.
+              Operators review the evidence and approve the response plan.
             </p>
             <div className="hero-actions">
               <Link href="/login">Open Command Center <ArrowRight size={17} /></Link>
               <Link href="/report">Report an emergency</Link>
             </div>
             <div className="hero-proof">
-              <span><Check />Original evidence preserved</span>
-              <span><Check />Human approval required</span>
-              <span><Check />Deterministic playbooks</span>
+              <span><Check />Keeps every original report</span>
+              <span><Check />Operators approve each response</span>
             </div>
           </motion.div>
 
@@ -277,7 +276,7 @@ export function LandingPage() {
         <section id="capabilities" className="landing-section">
           <motion.header className="section-intro" {...reveal}>
             <p>What MOSAIC does</p>
-            <h2>A report does not become an incident until the evidence explains why.</h2>
+            <h2>See what happened and why reports were grouped.</h2>
           </motion.header>
           <div className="capability-list">
             {capabilities.map(({ title, copy, icon: Icon, detail }, index) => (
@@ -297,13 +296,13 @@ export function LandingPage() {
 
           <section className="decision-proof">
             <motion.div className="decision-proof-copy" {...reveal}>
-              <span>Operator-readable reasoning</span>
-              <h2>The dashboard shows the reason, not just a score.</h2>
+              <span>What operators see</span>
+              <h2>See why reports were grouped.</h2>
               <p>
-                Operators see which reports matched, which facts conflict, and which playbook rule
-                produced the resource recommendation.
+                The incident record lists the matches and conflicts. It also shows the playbook rule
+                behind each resource request.
               </p>
-              <Link href="/login">See the full evidence trail <ArrowRight size={16} /></Link>
+              <Link href="/login">Open an incident record <ArrowRight size={16} /></Link>
             </motion.div>
 
             <motion.div
@@ -322,8 +321,8 @@ export function LandingPage() {
                   <small>INCIDENT FORMATION</small>
                   <p><Users /><span><b>4 independent reports</b><em>Voice, photo, SMS, field note</em></span></p>
                   <p><MapPin /><span><b>Same landmark</b><em>Cedar Bridge · North District</em></span></p>
-                  <p><Clock3 /><span><b>Within 11 minutes</b><em>08:01–08:12</em></span></p>
-                  <p className="record-warning"><TriangleAlert /><span><b>Victim counts conflict</b><em>Reported range: 8–12 people</em></span></p>
+                  <p><Clock3 /><span><b>Within 11 minutes</b><em>08:01 to 08:12</em></span></p>
+                  <p className="record-warning"><TriangleAlert /><span><b>Victim counts conflict</b><em>Reported range: 8 to 12 people</em></span></p>
                 </section>
                 <div className="decision-bridge" aria-hidden>
                   <motion.i
@@ -352,12 +351,12 @@ export function LandingPage() {
         <section id="workflow" className="workflow-section">
           <motion.div className="workflow-copy" {...reveal}>
             <p>How it works</p>
-            <h2>Every report keeps a visible trail.</h2>
+            <h2>Track each report through the command center.</h2>
             <p>
-              The command center separates raw public reports, reports that need review, and resolved incidents.
-              Nothing is hidden just because the system made a suggestion.
+              Public reports, items waiting for review, and incidents stay in separate queues.
+              Operators can inspect every suggestion before they act.
             </p>
-            <Link href="/login">Inspect the working dashboard <ArrowRight size={16} /></Link>
+            <Link href="/login">Open the command center <ArrowRight size={16} /></Link>
           </motion.div>
           <div className="workflow-track">
             <motion.i
@@ -381,11 +380,11 @@ export function LandingPage() {
         <section id="report-guidance" className="report-guidance">
           <div>
             <p>Report safely</p>
-            <h2>Use MOSAIC to add evidence. Use 911 for immediate emergency dispatch.</h2>
+            <h2>Call 911 for immediate help. Send MOSAIC the details responders may need.</h2>
           </div>
           <div className="report-guidance-copy">
-            <p>MOSAIC is useful when many people are describing the same fast-moving conditions and the command center needs a clearer picture.</p>
-            <p>Call 911 first if someone needs immediate help. Then use MOSAIC to share location, hazards, people affected, and any photo or voice evidence you can safely provide.</p>
+            <p>MOSAIC helps a command center compare reports about the same event.</p>
+            <p>If someone needs help now, call 911 first. Use MOSAIC only when it is safe to share the location, hazards, people affected, and supporting media.</p>
             <div className="report-guidance-list">
               {reportGuidance.map(({ label, icon: Icon }) => <span key={label}><Icon />{label}</span>)}
             </div>
