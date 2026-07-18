@@ -12,12 +12,31 @@ function xml(value: string) {
   return value.replace(/[<>&'\"]/g, char => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[char]!);
 }
 
+function inboundWebhookUrl(request: Request) {
+  return `${(process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin).replace(/\/$/, "")}/api/webhooks/twilio/inbound`;
+}
+
+export async function GET(request: Request) {
+  return Response.json({
+    ok: true,
+    purpose: "Twilio SMS/MMS inbound webhook health check. Configure this URL in Twilio as POST; browser GET is only for setup verification.",
+    webhookUrl: inboundWebhookUrl(request),
+    method: "POST",
+    configured: {
+      accountSid: Boolean(process.env.TWILIO_ACCOUNT_SID),
+      authToken: Boolean(process.env.TWILIO_AUTH_TOKEN),
+      fromNumber: Boolean(process.env.TWILIO_FROM_NUMBER),
+      acknowledgementSms: process.env.TWILIO_SEND_ACK === "true"
+    }
+  });
+}
+
 export async function POST(request: Request) {
   const form = await request.formData();
   const params = Object.fromEntries([...form.entries()].map(([key, value]) => [key, String(value)]));
   const signature = request.headers.get("x-twilio-signature") || "";
   const authToken = process.env.TWILIO_AUTH_TOKEN;
-  const publicUrl = `${(process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin).replace(/\/$/, "")}/api/webhooks/twilio/inbound`;
+  const publicUrl = inboundWebhookUrl(request);
   if (!authToken || !validateTwilioSignature(authToken, signature, publicUrl, params)) {
     return new Response("Invalid signature", { status: 403 });
   }

@@ -43,11 +43,15 @@ OpenAI is optional locally. Without a key, MOSAIC uses a limited deterministic k
 Twilio is optional; `/report` is the guaranteed demo path.
 
 1. Create a trial number and verify any test destination/sender numbers required by the trial account.
-2. Set the number's incoming-message webhook to `https://YOUR_DOMAIN/api/webhooks/twilio/inbound` using `POST`.
+2. In the Twilio phone number settings, configure **Messaging → A message comes in** as a webhook to `https://YOUR_DOMAIN/api/webhooks/twilio/inbound` using `POST`.
 3. Set `NEXT_PUBLIC_APP_URL` to that exact HTTPS origin. Signature validation depends on the exact public webhook URL.
 4. Add `TWILIO_ACCOUNT_SID` and `TWILIO_AUTH_TOKEN`. Set `TWILIO_SEND_ACK=true` only when the account is permitted to send the receipt reply.
 5. For local testing, expose port 3000 through an HTTPS tunnel and use that tunnel origin for both the webhook and `NEXT_PUBLIC_APP_URL`.
 6. Set `TWILIO_FROM_NUMBER` to enable the operator "Reply to reporter" action (see below). Without it, replies fail with a clear configuration error instead of silently no-oping.
+
+Use the **Inbound** path for the MOSAIC demo: send an SMS from a verified personal phone to the Twilio trial number. Twilio's "Try out SMS" outbound console is only for sending Twilio's own test message and does not exercise MOSAIC's intake pipeline.
+
+You can open `https://YOUR_DOMAIN/api/webhooks/twilio/inbound` in a browser to check whether the deployed route exists and whether required Twilio env vars are present. Actual reports still require Twilio to call the same URL with `POST` and a valid `X-Twilio-Signature`.
 
 The webhook supports SMS and up to two supported MMS attachments (photo, audio), validates `X-Twilio-Signature`, and deduplicates `MessageSid`.
 

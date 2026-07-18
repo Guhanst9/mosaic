@@ -10,5 +10,6 @@ describe("Twilio webhook signatures", () => {
     const signature = twilio.getExpectedTwilioSignature(token, url, params);
     expect(validateTwilioSignature(token, signature, url, params)).toBe(true);
     expect(validateTwilioSignature(token, `${signature}x`, url, params)).toBe(false);
+    expect(validateTwilioSignature(token, signature, "https://wrong.example/api/webhooks/twilio/inbound", params)).toBe(false);
   });
 });
