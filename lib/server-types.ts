@@ -81,7 +81,7 @@ export interface ExtractedEmergency {
 
 export interface IntakeSubmission {
   id: string;
-  channel: "WEB" | "SMS";
+  channel: "WEB" | "SMS" | "VOICE";
   status: SubmissionStatus;
   createdAt: string;
   updatedAt: string;

@@ -49,7 +49,27 @@ Twilio is optional; `/report` is the guaranteed demo path.
 5. For local testing, expose port 3000 through an HTTPS tunnel and use that tunnel origin for both the webhook and `NEXT_PUBLIC_APP_URL`.
 6. Set `TWILIO_FROM_NUMBER` to enable the operator "Reply to reporter" action (see below). Without it, replies fail with a clear configuration error instead of silently no-oping.
 
-The webhook supports SMS and up to two supported MMS attachments (photo, audio), validates `X-Twilio-Signature`, and deduplicates `MessageSid`. Inbound voice calls are out of scope.
+The webhook supports SMS and up to two supported MMS attachments (photo, audio), validates `X-Twilio-Signature`, and deduplicates `MessageSid`.
+
+## Inbound voice calls
+
+Callers reach a turn-based AI receptionist, not a fixed press-1/press-2 menu — they talk, MOSAIC's assistant replies, and the conversation continues until it resolves. A deterministic keyword safety net runs on every turn *before* the AI ever sees the transcript, so the AI is never the only thing standing between a real emergency and a person:
+
+1. On answer, MOSAIC discloses it's automated, states this is not 911, and invites the caller to say what they need or press 0 for a person.
+2. **Every turn**, the caller's transcript is checked against a hard-coded emergency/human-request keyword list (`lib/server/voice-agent.ts`) first. A match — "fire," "bleeding," "operator," pressing 0, etc. — escalates immediately, no AI call made at all.
+3. Otherwise the transcript and conversation history go to OpenAI (`OPENAI_EXTRACTION_MODEL`, same key already used for report extraction) via structured output: a short spoken `reply` plus one of three actions the AI itself chooses — `continue` the conversation, `record_report`, or `escalate`. The AI's own "escalate" is a second layer underneath the keyword filter, not a replacement for it.
+4. `record_report` starts a two-minute recording. It becomes a normal `IntakeSubmission` (`channel: "VOICE"`) and goes through the exact same transcription and operator-review pipeline as an SMS voice note (`lib/server/intake.ts`) — nothing said on the call is ever acted on by the automated line alone.
+5. `escalate` (from either layer), a conversation timeout, an empty/no-speech turn, or hitting the 6-turn cap (`MAX_VOICE_TURNS`) all dial `TWILIO_VOICE_FORWARD_NUMBER`. If that's unset, the caller hears that no one is available right now and to call 911 for an emergency — never a silent dead end. Without `OPENAI_API_KEY` configured at all, every turn escalates immediately rather than attempting to fake a receptionist.
+
+Per-call conversation history lives in its own `voice_sessions` table (`lib/server/voice-session.ts`), keyed by Twilio's `CallSid` — deliberately outside `RuntimeState`, since it's short-lived call scratch data, not an operator-reviewed entity, and shouldn't touch search indexing or the audit trail. It's cleared once a call escalates or a recording is captured.
+
+Setup:
+
+1. Set `TWILIO_VOICE_FORWARD_NUMBER` to the human operator line.
+2. In the Twilio console, set the phone number's **Voice** webhook (separate from the SMS one above) to `https://YOUR_DOMAIN/api/webhooks/twilio/voice`, `POST`.
+3. Run the migrations in [`supabase/migrations/202607180003_voice_channel.sql`](supabase/migrations/202607180003_voice_channel.sql) (widens `intake_submissions.channel` to allow `VOICE`) and [`202607180004_voice_sessions.sql`](supabase/migrations/202607180004_voice_sessions.sql) (adds the `voice_sessions` table).
+
+All three voice routes (`voice`, `voice/gather`, `voice/recording`) validate `X-Twilio-Signature` independently, same as the SMS webhook.
 
 ## Translated replies
 
