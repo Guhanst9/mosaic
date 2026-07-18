@@ -1,0 +1,96 @@
+import { after } from "next/server";
+import type { IntakeSubmission } from "@/lib/server-types";
+import { mutateState, readState } from "@/lib/server/store";
+import { processSubmission } from "@/lib/server/intake";
+import { writeMedia } from "@/lib/server/media-storage";
+import { validateTwilioSignature } from "@/lib/server/twilio-signature";
+
+export const runtime = "nodejs";
+export const maxDuration = 120;
+
+function xml(value: string) {
+  return value.replace(/[<>&'\"]/g, char => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[char]!);
+}
+
+export async function POST(request: Request) {
+  const form = await request.formData();
+  const params = Object.fromEntries([...form.entries()].map(([key, value]) => [key, String(value)]));
+  const signature = request.headers.get("x-twilio-signature") || "";
+  const authToken = process.env.TWILIO_AUTH_TOKEN;
+  const publicUrl = `${(process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin).replace(/\/$/, "")}/api/webhooks/twilio/inbound`;
+  if (!authToken || !validateTwilioSignature(authToken, signature, publicUrl, params)) {
+    return new Response("Invalid signature", { status: 403 });
+  }
+
+  const sid = params.MessageSid || params.SmsMessageSid;
+  if (!sid) return new Response("Missing MessageSid", { status: 400 });
+  const existingState = await readState();
+  const duplicate = existingState.submissions.find(item => item.externalId === `twilio:${sid}`);
+  const id = duplicate?.id || `MR-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+  const now = new Date().toISOString();
+  const count = Math.min(Number(params.NumMedia || 0), 2);
+  const seenSlots = new Set<string>();
+  const media = Array.from({ length: count }).flatMap((_, index) => {
+    const contentType = params[`MediaContentType${index}`] || "application/octet-stream";
+    const slot = contentType.startsWith("image/") ? "photo" as const
+      : contentType.startsWith("audio/") ? "audio" as const
+      : null;
+    if (!slot || seenSlots.has(slot)) return [];
+    seenSlots.add(slot);
+    const kindBySlot = { photo: "PHOTO", audio: "AUDIO" } as const;
+    const extension = contentType.split("/")[1]?.replace(/[^a-z0-9]/gi, "") || "bin";
+    return [{
+      slot,
+      kind: kindBySlot[slot],
+      name: `twilio-${index}.${extension}`,
+      contentType,
+      size: 0,
+      path: `${id}/${slot}-twilio-${index}.${extension}`,
+      remoteUrl: params[`MediaUrl${index}`]
+    }];
+  });
+  const submission: IntakeSubmission = {
+    id, channel: "SMS", status: "RECEIVED", createdAt: now, updatedAt: now,
+    rawText: params.Body || "", contactPhone: params.From, media: media.map(({ remoteUrl: _, ...item }) => item),
+    externalId: `twilio:${sid}`
+  };
+  const created = duplicate ? false : await mutateState(state => {
+    if (state.submissions.some(item => item.externalId === submission.externalId)) return false;
+    state.submissions.unshift(submission);
+    state.audit.push({
+      id: crypto.randomUUID(), time: now, entityId: id, actor: "TWILIO",
+      eventType: "PUBLIC_REPORT_RECEIVED", detail: `SMS/MMS received with ${media.length} supported media item(s)`
+    });
+    return true;
+  });
+
+  if (created) {
+    after(async () => {
+      try {
+        const authorization = `Basic ${Buffer.from(`${process.env.TWILIO_ACCOUNT_SID}:${authToken}`).toString("base64")}`;
+        for (const item of media) {
+          if (!item.remoteUrl) continue;
+          const response = await fetch(item.remoteUrl, { headers: { Authorization: authorization }, signal: AbortSignal.timeout(15000) });
+          if (!response.ok) throw new Error(`Twilio media responded ${response.status}`);
+          const bytes = new Uint8Array(await response.arrayBuffer());
+          if (bytes.length > 15 * 1024 * 1024) throw new Error("Twilio media exceeds 15 MB");
+          await writeMedia(item.path, bytes, item.contentType);
+        }
+        await processSubmission(id);
+      } catch (error) {
+        await mutateState(state => {
+          const current = state.submissions.find(item => item.id === id);
+          if (!current) return;
+          current.status = "FAILED";
+          current.error = error instanceof Error ? error.message : "SMS processing failed";
+          current.updatedAt = new Date().toISOString();
+        });
+      }
+    });
+  }
+
+  const body = process.env.TWILIO_SEND_ACK === "true"
+    ? `<Response><Message>${xml(`MOSAIC prototype received report ${id}. If anyone is in immediate danger, call 911.`)}</Message></Response>`
+    : "<Response/>";
+  return new Response(body, { status: 200, headers: { "Content-Type": "text/xml" } });
+}
