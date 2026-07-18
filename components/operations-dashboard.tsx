@@ -43,6 +43,10 @@ const kindIcons: Record<Report["kind"], typeof Radio> = {
   PHOTO: FileImage
 };
 
+// Events pulled in from external feeds (USGS/EONET/NWS) arrive already in English with no
+// distinct source text to translate — showing "Original" next to "Normalized" just duplicates it.
+const importedFeedKinds = new Set<Report["kind"]>(["SENSOR", "SATELLITE", "ALERT"]);
+
 const typeIcons: Record<IncidentType, typeof Activity> = {
   EARTHQUAKE: Activity,
   WILDFIRE: Flame,
@@ -1366,16 +1370,26 @@ function EvidenceWorkspace({
             <img src={current.mediaUrl} alt="Uploaded evidence" width={480} height={90} />
           )}
           {current.mediaUrl && current.mediaType?.startsWith("audio") && <audio src={current.mediaUrl} controls />}
-          <section>
-            <small>Original{current.source ? ` · ${current.source}` : ""}</small>
-            <p>{current.original}</p>
-          </section>
-          <section className="normalized">
-            <small>Normalized</small>
-            <p>{current.translated}</p>
-          </section>
+          {importedFeedKinds.has(current.kind) ? (
+            <section className="normalized">
+              <small>Event{current.source ? ` · ${current.source}` : ""}</small>
+              <p>{current.translated}</p>
+            </section>
+          ) : (
+            <>
+              <section>
+                <small>Original{current.source ? ` · ${current.source}` : ""}</small>
+                <p>{current.original}</p>
+              </section>
+              <section className="normalized">
+                <small>Normalized</small>
+                <p>{current.translated}</p>
+              </section>
+            </>
+          )}
           <div className="field-grid">
             <span><small>Type</small><b>{current.type}</b></span>
+            <span><small>Location</small><b>{current.location}</b></span>
             <span><small>Coordinates</small><b>{current.lat.toFixed(3)}°, {current.lon.toFixed(3)}°</b></span>
             <span><small>Measure</small><b>{current.measure ?? "N/A"}</b></span>
             <span><small>Contribution</small><b>{current.contribution}</b></span>
