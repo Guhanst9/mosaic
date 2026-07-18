@@ -1,0 +1,64 @@
+import { createServerClient } from "@supabase/ssr";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { hasSupabaseAuth } from "./supabase";
+
+export const ADMIN_ROLE = "admin";
+
+function devBypassAllowed() {
+  return process.env.NODE_ENV !== "production" && process.env.MOSAIC_DEV_AUTH_BYPASS === "true";
+}
+
+async function getSessionUser() {
+  const cookieStore = await cookies();
+  const client = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    {
+      cookies: {
+        getAll: () => cookieStore.getAll(),
+        setAll: values => {
+          try {
+            values.forEach(({ name, value, options }) => cookieStore.set(name, value, options));
+          } catch {
+            // Server Components cannot write cookies; middleware refreshes the session.
+          }
+        }
+      }
+    }
+  );
+  const { data: { user } } = await client.auth.getUser();
+  return user;
+}
+
+/**
+ * Command-center access requires an administrator account: a Supabase user whose
+ * app_metadata.mosaic_role is "admin". app_metadata can only be set with the
+ * service key, so regular sign-ups can never grant themselves access.
+ */
+export async function getOperator() {
+  if (devBypassAllowed()) {
+    return { id: "local-operator", email: "local@mosaic.test" };
+  }
+  if (!hasSupabaseAuth()) {
+    return null;
+  }
+
+  const user = await getSessionUser();
+  if (!user || user.app_metadata?.mosaic_role !== ADMIN_ROLE) return null;
+  return { id: user.id, email: user.email ?? "operator" };
+}
+
+export async function requireOperator() {
+  const operator = await getOperator();
+  if (!operator) throw new Error("UNAUTHORIZED");
+  return operator;
+}
+
+export async function requireOperatorPage() {
+  const operator = await getOperator();
+  if (operator) return operator;
+  // A signed-in non-admin is sent home; anonymous visitors get the sign-in page.
+  if (hasSupabaseAuth() && !devBypassAllowed() && (await getSessionUser())) redirect("/");
+  redirect("/login");
+}
