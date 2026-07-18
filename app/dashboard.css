@@ -16,6 +16,11 @@
   --display: var(--sans);
 }
 
+/* The external-feeds dock only renders on the Operations view; let that row collapse elsewhere. */
+.real-ops.no-dock {
+  grid-template-rows: minmax(0, 1fr);
+}
+
 /* ---------------- Rail ---------------- */
 
 .real-rail {
@@ -138,13 +143,27 @@
 .operator-profile button:hover { background: var(--bg-hover); color: var(--hazard); }
 .operator-profile button svg { width: 15px; }
 
+.rail-collapse-toggle { margin-top: auto; border-top: 1px solid var(--line); border-radius: 0; }
+
+/* Manual rail collapse — same icons-only look the ≤1250px breakpoint below applies
+   automatically, but toggleable at any width via the button in the nav list. */
+.real-ops.rail-collapsed { grid-template-columns: 76px minmax(0, 1fr); }
+.real-rail.collapsed { padding-inline: 10px; }
+.real-rail.collapsed .rail-brand { justify-content: center; padding: 0; }
+.real-rail.collapsed .rail-brand > span:last-child,
+.real-rail.collapsed nav button span,
+.real-rail.collapsed .operator-profile > span:not(.operator-avatar) { display: none; }
+.real-rail.collapsed nav button { justify-content: center; padding: 0; }
+.real-rail.collapsed .operator-profile { flex-direction: column; justify-content: center; gap: 6px; padding-inline: 0; }
+.real-rail.collapsed .operator-profile button { margin: 0; }
+
 /* ---------------- Main frame ---------------- */
 
 .real-main {
   min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-rows: 64px minmax(250px, 1fr) 10px var(--detail-height, 330px);
+  grid-template-rows: 64px minmax(250px, 1fr) 10px var(--detail-height, 430px);
   background: var(--bg-page);
 }
 
@@ -152,7 +171,7 @@
   min-width: 0;
   padding: 0 20px;
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) auto minmax(220px, 1fr);
+  grid-template-columns: 1fr auto;
   align-items: center;
   background: var(--bg-panel);
   box-shadow: 0 1px 0 var(--line);
@@ -166,16 +185,6 @@
 .real-header > div:first-child span small { display: block; }
 .real-header > div:first-child span b { font-family: var(--display); font-size: 15.5px; line-height: 1.2; letter-spacing: -0.005em; font-weight: 580; }
 .real-header > div:first-child span small { margin-top: 2px; color: var(--ink-faint); font-size: 11.5px; }
-
-.ops-summary-line {
-  margin: 0;
-  justify-self: center;
-  color: var(--ink-sub);
-  font-size: 13.5px;
-  font-weight: 520;
-  white-space: nowrap;
-}
-.ops-summary-line .warn { color: var(--warning); font-weight: 650; }
 
 .header-actions { justify-self: end; display: flex; align-items: center; gap: 14px; }
 .header-actions button {
@@ -278,6 +287,25 @@
   pointer-events: none;
 }
 .pin-label small { display: block; margin-top: 1px; color: var(--ink-faint); font: 500 10px var(--sans); }
+.marker-respond-btn {
+  margin: 6px 0 0;
+  padding: 4px 10px;
+  display: block;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: 640 10px var(--mono);
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: var(--shadow-pop);
+  transition: background-color 120ms ease;
+}
+.marker-respond-btn:hover { background: var(--accent-deep); }
+.marker-respond-btn.shortage { background: var(--warning); }
+.marker-respond-btn.approved { background: var(--success); }
+.marker-respond-btn.empty { background: var(--ink-faint); }
 
 .map-top { position: absolute; z-index: var(--z-map-ui); top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; gap: 10px; }
 .map-search-box { position: relative; width: min(380px, 68%); }
@@ -698,7 +726,7 @@ body.panel-resizing * { cursor: inherit !important; }
 
 /* ---------------- Incident detail ---------------- */
 
-.real-detail { min-height: 0; background: var(--bg-panel); box-shadow: 0 -1px 0 var(--line); }
+.real-detail { position: relative; min-height: 0; background: var(--bg-panel); box-shadow: 0 -1px 0 var(--line); }
 .real-detail > header {
   height: 74px;
   padding: 0 18px;
@@ -759,7 +787,7 @@ body.panel-resizing * { cursor: inherit !important; }
 }
 .real-detail nav button:hover { background: var(--bg-hover); color: var(--ink); }
 .real-detail nav button.active { color: var(--accent); }
-.detail-tab-indicator { position: absolute; z-index: 1; bottom: 0; left: 0; width: calc(100% / 3); height: 2px; border-radius: 2px 2px 0 0; background: var(--accent); pointer-events: none; }
+.detail-tab-indicator { position: absolute; z-index: 1; bottom: 0; left: 0; width: calc(100% / 2); height: 2px; border-radius: 2px 2px 0 0; background: var(--accent); pointer-events: none; }
 
 /* The header packs 5 grid items (title, place, nearby, provenance, nav) but only 4 of them
    share the top row — give the tab nav its own full-width row so labels are never squeezed
@@ -953,15 +981,9 @@ body.panel-resizing * { cursor: inherit !important; }
 .evidence-inspector > section.normalized { box-shadow: none; background: color-mix(in srgb, var(--success) 8%, transparent); }
 .evidence-inspector section small { color: var(--ink-sub); font-size: 12px; font-weight: 650; letter-spacing: 0; }
 .evidence-inspector section p { margin: 6px 0 0; color: var(--ink); font-size: 14px; line-height: 1.5; }
-.field-grid { margin-top: 10px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-.field-grid span { min-height: 55px; padding: 10px 11px; border-radius: var(--r-sm); background: var(--bg-raised); }
-.field-grid small, .field-grid b { display: block; }
-.field-grid small { color: var(--ink-sub); font-size: 12px; font-weight: 650; letter-spacing: 0; }
-.field-grid b { margin-top: 4px; color: var(--ink); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 
-/* Action workspace */
+/* Response plan modal (trigger button lives on the map marker — see .marker-respond-btn) */
 
-.action-workspace { height: 100%; padding: 14px; display: grid; grid-template-columns: minmax(520px, 1.6fr) minmax(270px, 0.8fr); gap: 12px; overflow: auto; }
 .action-summary { border-radius: var(--r-md); background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
 .action-summary > header { min-height: 46px; padding: 0 13px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
 .action-summary header > div { display: flex; align-items: center; gap: 9px; }
@@ -1006,11 +1028,51 @@ body.panel-resizing * { cursor: inherit !important; }
 .action-summary > button:hover:not(:disabled) { background: var(--success-deep); }
 .action-summary > button:disabled { opacity: 0.45; cursor: default; }
 .action-summary > button svg { width: 15px; }
-.action-workspace > aside section { padding: 14px; margin-bottom: 10px; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--line); }
-.action-workspace aside small { color: var(--ink-sub); font-size: 13px; font-weight: 650; letter-spacing: 0; }
-.action-workspace aside p { margin: 10px 0 0; display: flex; align-items: flex-start; gap: 8px; color: var(--ink-sub); font-size: 13px; line-height: 1.45; }
-.action-workspace aside p svg { flex: none; width: 13px; color: var(--success); }
-.action-workspace aside p.missing svg { color: var(--warning); }
+.recommendation-panel { margin-top: 16px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.recommendation-panel section { padding: 14px; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--line); }
+.recommendation-panel small { color: var(--ink-sub); font-size: 13px; font-weight: 650; letter-spacing: 0; }
+.recommendation-panel p { margin: 10px 0 0; display: flex; align-items: flex-start; gap: 8px; color: var(--ink-sub); font-size: 13px; line-height: 1.45; }
+.recommendation-panel p svg { flex: none; width: 13px; color: var(--success); }
+.recommendation-panel p.missing svg { color: var(--warning); }
+
+.response-modal {
+  width: min(880px, 96vw);
+  max-height: min(880px, 94vh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-modal);
+  color: var(--ink);
+}
+.response-modal-summary {
+  flex: none;
+  min-height: 64px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.response-modal-summary > span:nth-child(2) { min-width: 0; flex: 1; }
+.response-modal-summary small, .response-modal-summary b, .response-modal-summary em { display: block; }
+.response-modal-summary small { color: var(--ink-faint); font: 600 10.5px var(--mono); letter-spacing: 0.04em; }
+.response-modal-summary b { margin-top: 2px; overflow: hidden; font-family: var(--display); font-size: 16px; font-weight: 610; white-space: nowrap; text-overflow: ellipsis; }
+.response-modal-summary em { margin-top: 1px; overflow: hidden; color: var(--ink-sub); font-size: 12.5px; font-style: normal; white-space: nowrap; text-overflow: ellipsis; }
+.response-modal-summary > button {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--bg-raised);
+  color: var(--ink-sub);
+}
+.response-modal-summary > button:hover { background: var(--bg-hover); color: var(--ink); }
+.response-modal-body { padding: 18px; overflow: auto; }
 
 /* Audit workspace (per-incident tab) */
 
@@ -1387,14 +1449,10 @@ body.panel-resizing * { cursor: inherit !important; }
   .real-detail > header { grid-template-columns: minmax(210px, 0.9fr) minmax(260px, 1.1fr) 310px; }
   .real-detail > header .detail-place { display: none; }
   .replay-dock { grid-column: 2; }
-  .action-workspace { grid-template-columns: 1fr; }
-  .action-workspace > aside { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
   .playbook-layout { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 980px) {
-  .real-header { grid-template-columns: 1fr auto; }
-  .ops-summary-line { display: none; }
   .real-main { grid-template-rows: 64px minmax(250px, 1fr) 320px; }
   .operational-grid { grid-template-columns: minmax(0, 1fr) 300px; }
   .panel-resizer { display: none; }
@@ -1424,7 +1482,8 @@ body.panel-resizing * { cursor: inherit !important; }
   .evidence-workspace { grid-template-columns: 1fr; }
   .evidence-timeline { height: 285px; box-shadow: 0 1px 0 var(--line); }
   .evidence-inspector { height: 291px; }
-  .action-workspace > aside { grid-template-columns: 1fr; }
+  .recommendation-panel { grid-template-columns: 1fr; }
+  .response-modal { width: 100%; max-height: 96vh; }
   .replay-dock { position: sticky; z-index: 35; bottom: 0; height: 56px; padding: 0 12px; grid-template-columns: 1fr 40px auto; }
   .sync-status { display: none; }
   .intake-fields { grid-template-columns: 1fr; }
@@ -1456,7 +1515,7 @@ body.panel-resizing * { cursor: inherit !important; }
   .incident-provenance { justify-self: stretch; max-width: none; }
   .real-detail > header nav { grid-column: 1; }
   .resource-table > div { grid-template-columns: 1fr 52px 65px 70px; font-size: 11px; }
-  .action-workspace { padding: 9px; }
+  .response-modal-body { padding: 12px; }
   .action-summary > header { align-items: flex-start; padding-block: 10px; }
   .replay-dock > div:first-child small { display: none; }
   .replay-dock > div:first-child { gap: 7px; }

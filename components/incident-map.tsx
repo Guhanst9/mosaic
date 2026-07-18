@@ -11,6 +11,8 @@ export interface MapLayers {
   radius: boolean;
 }
 
+type RespondStatus = "ready" | "shortage" | "approved" | "empty";
+
 interface IncidentMapProps {
   reports: Report[];
   incidents: Incident[];
@@ -18,8 +20,10 @@ interface IncidentMapProps {
   highlightedReportId: string;
   highlightedSubmission?: IntakeSubmission;
   layers: MapLayers;
+  respondStatus?: RespondStatus;
   onSelectIncident: (id: string) => void;
   onSelectReport: (report: Report) => void;
+  onRespond: (id: string) => void;
 }
 
 const TILE_URL = "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png";
@@ -39,9 +43,14 @@ function cssToken(name: string, fallback: string) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 }
 
-function incidentIcon(incident: Incident, selected: boolean, showLabel: boolean) {
+function incidentIcon(incident: Incident, selected: boolean, showLabel: boolean, respondStatus?: RespondStatus) {
+  // The respond button rides inside the same label element as the id/confidence
+  // text so it stacks below them in normal flow instead of needing hand-tuned offsets.
+  const respondButton = selected
+    ? `<button type="button" class="marker-respond-btn ${respondStatus ?? "empty"}">Respond</button>`
+    : "";
   const label = showLabel
-    ? `<span class="pin-label">${escapeHtml(incident.id)}<small>${incident.confidence}% · ${incident.reportIds.length} SOURCES</small></span>`
+    ? `<span class="pin-label">${escapeHtml(incident.id)}<small>${incident.confidence}% · ${incident.reportIds.length} SOURCES</small>${respondButton}</span>`
     : "";
   return L.divIcon({
     className: "incident-marker",
@@ -58,8 +67,10 @@ export default function IncidentMap({
   highlightedReportId,
   highlightedSubmission,
   layers,
+  respondStatus,
   onSelectIncident,
-  onSelectReport
+  onSelectReport,
+  onRespond
 }: IncidentMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -157,15 +168,27 @@ export default function IncidentMap({
           })
         );
       }
+      const isSelected = incident.id === selectedId;
       const marker = L.marker([incident.lat, incident.lon], {
-        icon: incidentIcon(incident, incident.id === selectedId, layers.labels || incident.id === selectedId),
+        icon: incidentIcon(incident, isSelected, layers.labels || isSelected, isSelected ? respondStatus : undefined),
         keyboard: true,
         alt: `Incident ${incident.id}: ${incident.title}`
       });
       marker.on("click", () => onSelectIncident(incident.id));
+      if (isSelected) {
+        // The button lives inside the marker's own DOM node, so disable click
+        // propagation on it — otherwise a click bubbles up into the marker's
+        // own "click" handler above instead of triggering the respond action.
+        marker.on("add", () => {
+          const button = marker.getElement()?.querySelector<HTMLButtonElement>(".marker-respond-btn");
+          if (!button) return;
+          L.DomEvent.disableClickPropagation(button);
+          L.DomEvent.on(button, "click", () => onRespond(incident.id));
+        });
+      }
       overlay.addLayer(marker);
     }
-  }, [reports, incidents, selectedId, highlightedReportId, highlightedSubmission, layers, onSelectIncident, onSelectReport]);
+  }, [reports, incidents, selectedId, highlightedReportId, highlightedSubmission, layers, respondStatus, onSelectIncident, onSelectReport, onRespond]);
 
   // Fly to an incident when the selection changes (queue click, search hit, feed jump).
   useEffect(() => {

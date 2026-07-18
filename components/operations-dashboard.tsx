@@ -3,8 +3,8 @@
 import {
   Activity, AlertTriangle, ArrowLeft, BookOpen, Box, Building2, Check, CheckCircle2, ChevronDown,
   ChevronRight, CircleDot, CloudLightning, FileImage, FileText, Flame, GitMerge, GraduationCap, History,
-  HelpCircle, Languages, LifeBuoy, LogOut, MapPin, MessageSquareText, Mountain, Plus, Radiation, Radio,
-  RotateCcw, Satellite, Search, Send, ShieldCheck, Split, Timer, Upload, Users, Waves, X
+  HelpCircle, Languages, LifeBuoy, LogOut, MapPin, MessageSquareText, Mountain, PanelLeftClose, PanelLeftOpen,
+  Plus, Radiation, Radio, RotateCcw, Satellite, Search, Send, ShieldCheck, Split, Timer, Upload, Users, Waves, X
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -61,12 +61,11 @@ const typeIcons: Record<IncidentType, typeof Activity> = {
 };
 
 type View = "ops" | "evidence" | "resources" | "playbooks" | "audit";
-type Tab = "evidence" | "action" | "audit";
+type Tab = "evidence" | "audit";
 type FeedTab = "public" | "review" | "incidents";
 
 const detailTabs: Array<[Tab, string]> = [
   ["evidence", "Evidence timeline"],
-  ["action", "Response plan"],
   ["audit", "Activity"]
 ];
 
@@ -87,6 +86,7 @@ const railItems: Array<[View, string, typeof Activity]> = [
 type DashboardTourStep = TourStep & { view: View };
 
 const TOUR_SEEN_KEY = "mosaic-tour-seen";
+const RAIL_COLLAPSED_KEY = "mosaic-rail-collapsed";
 
 /**
  * Onboarding walkthrough for new operators. Each step names the dashboard
@@ -260,10 +260,14 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
   const [tourOpen, setTourOpen] = useState(false);
   const [tourStep, setTourStep] = useState(0);
   const [tourNudge, setTourNudge] = useState(false);
+  const [railCollapsed, setRailCollapsed] = useState(false);
+  const [responseOpen, setResponseOpen] = useState(false);
   const syncingRef = useRef(false);
   const mainFrameRef = useRef<HTMLElement>(null);
   const [feedWidth, setFeedWidth] = useState(380);
-  const [detailHeight, setDetailHeight] = useState(330);
+  // The evidence/response/activity tabs are the densest part of the screen and were
+  // the first thing to need scrolling — give them more of the default vertical split.
+  const [detailHeight, setDetailHeight] = useState(430);
 
   const dashboardLayout = {
     "--feed-width": `${feedWidth}px`,
@@ -378,6 +382,17 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
   }, []);
 
   useEffect(() => {
+    if (localStorage.getItem(RAIL_COLLAPSED_KEY) === "1") setRailCollapsed(true);
+  }, []);
+
+  function toggleRailCollapsed() {
+    setRailCollapsed(value => {
+      localStorage.setItem(RAIL_COLLAPSED_KEY, value ? "0" : "1");
+      return !value;
+    });
+  }
+
+  useEffect(() => {
     if (!tourOpen) return;
     setView(tourSteps[tourStep]?.view ?? "ops");
     const target = tourSteps[tourStep]?.target;
@@ -437,6 +452,13 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
   const incident = state.incidents.find(i => i.id === selected);
   const evidence = state.reports.filter(r => r.incidentId === selected);
   const card = state.actionCards.find(c => c.incidentId === selected);
+  const respondStatus = !card
+    ? "empty"
+    : card.approvalStatus === "APPROVED"
+      ? "approved"
+      : card.resources.some(r => !r.feasible)
+        ? "shortage"
+        : "ready";
   const formation = useMemo(
     () => incident ? calculateIncidentFormationSummary(incident, state.reports) : null,
     [incident, state.reports]
@@ -543,6 +565,7 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
     setSelected(id);
     setReport(null);
     setHighlightedSubmissionId("");
+    setResponseOpen(false);
   }
 
   function focusReport(r: Report) {
@@ -551,6 +574,7 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
     setReport(r);
     setHighlightedSubmissionId("");
     setTab("evidence");
+    setResponseOpen(false);
   }
 
   function focusSubmissionReview(item: IntakeSubmission) {
@@ -573,8 +597,12 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
   }
 
   return (
-    <main className="real-ops">
-      <aside className="real-rail">
+    <main className={[
+      "real-ops",
+      view !== "ops" && "no-dock",
+      railCollapsed && "rail-collapsed"
+    ].filter(Boolean).join(" ")}>
+      <aside className={railCollapsed ? "real-rail collapsed" : "real-rail"}>
         <Link href="/" className="rail-brand" title="MOSAIC home">
           <span className="real-logo"><i /><i /><i /><i /></span>
           <span><b>MOSAIC</b><small>Command center</small></span>
@@ -585,6 +613,15 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
               <Icon /><span>{label}</span>
             </button>
           ))}
+          <button
+            className="rail-collapse-toggle"
+            title={railCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-label={railCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            onClick={toggleRailCollapsed}
+          >
+            {railCollapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+            <span>Collapse</span>
+          </button>
         </nav>
         <div className="operator-profile" data-tour="operator-profile">
           <span className="operator-avatar">{(operatorEmail || "OP").slice(0, 2).toUpperCase()}</span>
@@ -599,9 +636,6 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
             <Link href="/" aria-label="Back to landing page"><ArrowLeft size={14} /></Link>
             <span><b>Command center</b><small>Live incident operations</small></span>
           </div>
-          <p className="ops-summary-line">
-            {pluralize(state.submissions.length, "public report")} · {pluralize(visibleIncidents.length, "incident")} · <span className={submissionReviews.length + pending.length ? "warn" : ""}>{pluralize(submissionReviews.length + pending.length, "review")}</span>
-          </p>
           <div className="header-actions">
             <button className="tour-trigger" onClick={startTour}><GraduationCap size={16} /> Tutorial</button>
             <button data-tour="new-report" onClick={() => setIntake(true)}><Plus size={16} /> New report</button>
@@ -628,8 +662,10 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
                   highlightedReportId={report?.id || ""}
                   highlightedSubmission={state.submissions.find(item => item.id === highlightedSubmissionId)}
                   layers={layers}
+                  respondStatus={respondStatus}
                   onSelectIncident={focusIncident}
                   onSelectReport={focusReport}
+                  onRespond={() => setResponseOpen(true)}
                 />
                 <div className="map-top">
                   <MapSearch
@@ -807,7 +843,8 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
                         {(() => { const Icon = typeIcons[incident.type]; return <Icon />; })()}
                       </span>
                       <span>
-                        <small>{incident.id} · {incident.type}</small>
+                        {/* incident.title is always the human-readable form of incident.type — no need to print both */}
+                        <small>{incident.id}</small>
                         <h2>{incident.title}</h2>
                       </span>
                     </div>
@@ -899,9 +936,6 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
                           busy={busy}
                         />
                       )}
-                      {tab === "action" && (
-                        <ActionWorkspace incident={incident} card={card} resources={state.resources} busy={busy} onApprove={approve} />
-                      )}
                       {tab === "audit" && <AuditWorkspace events={state.audit.filter(a => a.entityId === incident.id)} />}
                     </motion.div>
                   </div>
@@ -925,26 +959,30 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
         )}
       </section>
 
-      <footer className="replay-dock">
-        <div>
-          <Radio />
-          <span>
-            <b>External feeds</b>
-            <small>USGS · NASA EONET · NWS</small>
-          </span>
-        </div>
-        <div className="sync-status">
-          {state.lastSync
-            ? <>Last sync {timeFormat.format(new Date(state.lastSync))}{syncSummary && ` · ${syncSummary}`}</>
-            : "Not synced yet. Pull current hazard data when needed."}
-        </div>
-        <button className={showExternal ? "external-toggle active" : "external-toggle"} onClick={() => setShowExternal(value => !value)}>
-          {showExternal ? "Hide external layers" : "Show external layers"}
-        </button>
-        <button data-tour="sync-feeds" className="play sync-button" onClick={sync} disabled={syncing}>
-          {syncing ? "Syncing…" : "Sync feeds"}
-        </button>
-      </footer>
+      {view === "ops" && (
+        // "Hide external layers" only means something with the map/feed panel on screen,
+        // so this stays out of the way on the Evidence/Resources/Playbooks/Audit pages.
+        <footer className="replay-dock">
+          <div>
+            <Radio />
+            <span>
+              <b>External feeds</b>
+              <small>USGS · NASA EONET · NWS</small>
+            </span>
+          </div>
+          <div className="sync-status">
+            {state.lastSync
+              ? <>Last sync {timeFormat.format(new Date(state.lastSync))}{syncSummary && ` · ${syncSummary}`}</>
+              : "Not synced yet. Pull current hazard data when needed."}
+          </div>
+          <button className={showExternal ? "external-toggle active" : "external-toggle"} onClick={() => setShowExternal(value => !value)}>
+            {showExternal ? "Hide external layers" : "Show external layers"}
+          </button>
+          <button data-tour="sync-feeds" className="play sync-button" onClick={sync} disabled={syncing}>
+            {syncing ? "Syncing…" : "Sync feeds"}
+          </button>
+        </footer>
+      )}
 
       {intake && (
         <IntakeModal
@@ -965,6 +1003,16 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
           setBusy={setBusy}
           setError={setError}
           onFused={id => { setReviewId(""); focusIncident(id); }}
+        />
+      )}
+      {responseOpen && incident && (
+        <ResponsePlanModal
+          incident={incident}
+          card={card}
+          resources={state.resources}
+          busy={busy}
+          onApprove={approve}
+          onClose={() => setResponseOpen(false)}
         />
       )}
 
@@ -1387,13 +1435,6 @@ function EvidenceWorkspace({
               </section>
             </>
           )}
-          <div className="field-grid">
-            <span><small>Type</small><b>{current.type}</b></span>
-            <span><small>Location</small><b>{current.location}</b></span>
-            <span><small>Coordinates</small><b>{current.lat.toFixed(3)}°, {current.lon.toFixed(3)}°</b></span>
-            <span><small>Measure</small><b>{current.measure ?? "N/A"}</b></span>
-            <span><small>Contribution</small><b>{current.contribution}</b></span>
-          </div>
         </div>
       ) : (
         <Empty text="Select evidence" />
@@ -1402,67 +1443,90 @@ function EvidenceWorkspace({
   );
 }
 
-function ActionWorkspace({
+function ResponsePlanModal({
   incident,
   card,
   resources,
   busy,
-  onApprove
+  onApprove,
+  onClose
 }: {
   incident: Incident;
   card?: RuntimeActionCard;
   resources: RuntimeState["resources"];
   busy: boolean;
   onApprove: () => void;
+  onClose: () => void;
 }) {
-  if (!card) return <Empty text="No action card generated" />;
+  const dialogRef = useModalA11y<HTMLElement>(true, onClose);
+  const Icon = typeIcons[incident.type];
   return (
-    <div className="action-workspace">
-      <section className="action-summary">
-        <header>
-          <div>
-            <ShieldCheck />
-            <span><small>Deterministic action card</small><b>{incident.id}</b></span>
-          </div>
-          <em className={card.approvalStatus.toLowerCase()}>{actionStatusLabels[card.approvalStatus]}</em>
+    <div className="intake-backdrop" onMouseDown={event => event.target === event.currentTarget && onClose()}>
+      <section ref={dialogRef} tabIndex={-1} className="response-modal" role="dialog" aria-modal="true" aria-label={`Response plan for ${incident.id}`}>
+        <header className="response-modal-summary">
+          <span className="detail-icon" style={{ color: incident.color }}><Icon /></span>
+          <span>
+            <small>{incident.id} · {incident.priority}</small>
+            <b>{incident.title}</b>
+            <em>{incident.location}</em>
+          </span>
+          <span className={`status-pill status-${incident.status.toLowerCase()}`}>{incidentStatusLabels[incident.status]}</span>
+          <button onClick={onClose} aria-label="Close response plan"><X /></button>
         </header>
-        <div className="resource-table">
-          <div><span>Resource</span><span>Request</span><span>Available</span><span>Status</span></div>
-          {card.resources.map(r => (
-            <div key={r.type}>
-              <b>{r.type.replaceAll("_", " ")}</b>
-              <span>{r.quantity}</span>
-              <span>{resources.find(x => x.type === r.type)?.available ?? 0}</span>
-              <em className={r.feasible ? "ok" : "bad"}>{r.feasible ? "Ready" : "Shortage"}</em>
-            </div>
-          ))}
+        <div className="response-modal-body">
+          {!card ? (
+            <Empty text="No action card generated" />
+          ) : (
+            <>
+              <section className="action-summary">
+                <header>
+                  <div>
+                    <ShieldCheck />
+                    <span><small>Deterministic action card</small><b>{incident.id}</b></span>
+                  </div>
+                  <em className={card.approvalStatus.toLowerCase()}>{actionStatusLabels[card.approvalStatus]}</em>
+                </header>
+                <div className="resource-table">
+                  <div><span>Resource</span><span>Request</span><span>Available</span><span>Status</span></div>
+                  {card.resources.map(r => (
+                    <div key={r.type}>
+                      <b>{r.type.replaceAll("_", " ")}</b>
+                      <span>{r.quantity}</span>
+                      <span>{resources.find(x => x.type === r.type)?.available ?? 0}</span>
+                      <em className={r.feasible ? "ok" : "bad"}>{r.feasible ? "Ready" : "Shortage"}</em>
+                    </div>
+                  ))}
+                </div>
+                <button
+                  disabled={busy || incident.status === "RESOLVED" || card.approvalStatus === "APPROVED" || card.resources.some(r => !r.feasible)}
+                  onClick={onApprove}
+                >
+                  <CheckCircle2 />
+                  {card.approvalStatus === "APPROVED" ? `Approved by ${card.approvedBy}` : "Approve and reserve resources"}
+                </button>
+              </section>
+              <div className="recommendation-panel">
+                <section>
+                  <small>Why this recommendation</small>
+                  {card.explanation.map(x => <p key={x}><Check />{x}</p>)}
+                </section>
+                <section>
+                  <small>Input facts used</small>
+                  {(card.triggerFacts?.length ? card.triggerFacts : card.explanation).map(x => <p key={x}><CircleDot />{x}</p>)}
+                </section>
+                <section>
+                  <small>Primary playbook citation</small>
+                  {card.citations.map((x, index) => <p key={x}><BookOpen />{index === 0 ? x : `Supporting source: ${x}`}</p>)}
+                </section>
+                <section>
+                  <small>Missing information</small>
+                  {card.missingInformation.map(x => <p className="missing" key={x}><AlertTriangle />{x}</p>)}
+                </section>
+              </div>
+            </>
+          )}
         </div>
-        <button
-          disabled={busy || incident.status === "RESOLVED" || card.approvalStatus === "APPROVED" || card.resources.some(r => !r.feasible)}
-          onClick={onApprove}
-        >
-          <CheckCircle2 />
-          {card.approvalStatus === "APPROVED" ? `Approved by ${card.approvedBy}` : "Approve and reserve resources"}
-        </button>
       </section>
-      <aside className="recommendation-panel">
-        <section>
-          <small>Why this recommendation</small>
-          {card.explanation.map(x => <p key={x}><Check />{x}</p>)}
-        </section>
-        <section>
-          <small>Input facts used</small>
-          {(card.triggerFacts?.length ? card.triggerFacts : card.explanation).map(x => <p key={x}><CircleDot />{x}</p>)}
-        </section>
-        <section>
-          <small>Primary playbook citation</small>
-          {card.citations.map((x, index) => <p key={x}><BookOpen />{index === 0 ? x : `Supporting source: ${x}`}</p>)}
-        </section>
-        <section>
-          <small>Missing information</small>
-          {card.missingInformation.map(x => <p className="missing" key={x}><AlertTriangle />{x}</p>)}
-        </section>
-      </aside>
     </div>
   );
 }
