@@ -14,7 +14,7 @@ type SqliteDatabase = import("node:sqlite").DatabaseSync;
 const globalDb = globalThis as typeof globalThis & { __mosaicDb?: SqliteDatabase };
 let dbPromise: Promise<SqliteDatabase> | null = null;
 
-async function getDb(): Promise<SqliteDatabase> {
+export async function getDb(): Promise<SqliteDatabase> {
   if (globalDb.__mosaicDb) return globalDb.__mosaicDb;
   if (!dbPromise) {
     dbPromise = (async () => {
@@ -36,6 +36,11 @@ async function getDb(): Promise<SqliteDatabase> {
         CREATE TABLE IF NOT EXISTS runtime_meta (
           key TEXT PRIMARY KEY,
           value TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS voice_sessions (
+          call_sid TEXT PRIMARY KEY,
+          history TEXT NOT NULL,
+          updated_at TEXT NOT NULL
         );
       `);
       if (process.env.NODE_ENV !== "production") globalDb.__mosaicDb = instance;

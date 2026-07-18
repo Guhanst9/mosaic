@@ -1,7 +1,8 @@
 "use client";
 
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { useModalA11y } from "@/lib/use-modal-a11y";
 
 export interface TourStep {
   id: string;
@@ -35,6 +36,10 @@ function sameRect(a: DOMRect | null, b: DOMRect | null) {
   return a.top === b.top && a.left === b.left && a.width === b.width && a.height === b.height;
 }
 
+function prefersReducedMotion() {
+  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 /**
  * A spotlight product tour: the page dims except for a cutout around the
  * current target, and an annotated card explains what it is / what to click.
@@ -44,7 +49,7 @@ function sameRect(a: DOMRect | null, b: DOMRect | null) {
  */
 export function ProductTour({ steps, stepIndex, active, onStepChange, onClose }: ProductTourProps) {
   const step = steps[stepIndex];
-  const cardRef = useRef<HTMLDivElement>(null);
+  const cardRef = useModalA11y<HTMLDivElement>(active, onClose);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const [cardPos, setCardPos] = useState({ top: 0, left: 0, ready: false });
 
@@ -74,7 +79,9 @@ export function ProductTour({ steps, stepIndex, active, onStepChange, onClose }:
 
   useEffect(() => {
     if (!active || !step?.target) return;
-    document.querySelector(`[data-tour="${step.target}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    document
+      .querySelector(`[data-tour="${step.target}"]`)
+      ?.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
   }, [active, step, stepIndex]);
 
   useLayoutEffect(() => {

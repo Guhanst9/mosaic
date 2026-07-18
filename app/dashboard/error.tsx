@@ -9,7 +9,7 @@ export default function DashboardError({ error, reset }: { error: Error & { dige
   }, [error]);
 
   return (
-    <main className="system-page">
+    <main className="system-page" role="alert">
       <div className="system-page-card">
         <span className="system-page-mark" aria-hidden><i /><i /><i /><i /></span>
         <p className="kicker">Command center error</p>

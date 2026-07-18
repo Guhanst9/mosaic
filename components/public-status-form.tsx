@@ -140,7 +140,7 @@ export function PublicStatusForm() {
               </div>
             )}
 
-            {updateNotice && <div className="status-notice">{updateNotice}</div>}
+            {updateNotice && <div className="status-notice" aria-live="polite">{updateNotice}</div>}
 
             {status.canFollowUp ? (
               <form onSubmit={sendUpdate} className="status-followup-form">

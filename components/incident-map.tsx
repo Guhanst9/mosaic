@@ -30,6 +30,15 @@ function escapeHtml(value: string) {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
+function prefersReducedMotion() {
+  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function cssToken(name: string, fallback: string) {
+  if (typeof window === "undefined") return fallback;
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+}
+
 function incidentIcon(incident: Incident, selected: boolean, showLabel: boolean) {
   const label = showLabel
     ? `<span class="pin-label">${escapeHtml(incident.id)}<small>${incident.confidence}% · ${incident.reportIds.length} SOURCES</small></span>`
@@ -83,6 +92,11 @@ export default function IncidentMap({
     const overlay = overlayRef.current;
     if (!overlay) return;
     overlay.clearLayers();
+    const accent = cssToken("--accent", "#2b5fc4");
+    const hazard = cssToken("--hazard", "#cf4c2c");
+    const reportMuted = cssToken("--ink-faint", "#8792a3");
+    const reportFill = cssToken("--bg-hover", "#e9edf2");
+    const panel = cssToken("--bg-panel", "#ffffff");
 
     if (layers.reports || highlightedReportId) {
       for (const report of reports) {
@@ -90,9 +104,9 @@ export default function IncidentMap({
         if (!layers.reports && !highlighted) continue;
         const dot = L.circleMarker([report.lat, report.lon], {
           radius: highlighted ? 8 : 4,
-          color: highlighted ? "#2b5fc4" : "#98a2b8",
+          color: highlighted ? accent : reportMuted,
           weight: highlighted ? 3 : 1,
-          fillColor: highlighted ? "#ffffff" : "#e9edf5",
+          fillColor: highlighted ? panel : reportFill,
           fillOpacity: highlighted ? 1 : 0.85
         });
         dot.bindTooltip(`${report.id} · ${report.translated}`, { direction: "top", opacity: 0.92 });
@@ -108,9 +122,9 @@ export default function IncidentMap({
     ) {
       const marker = L.circleMarker([highlightedSubmission.lat!, highlightedSubmission.lon!], {
         radius: 9,
-        color: "#cf4c2c",
+        color: hazard,
         weight: 3,
-        fillColor: "#ffffff",
+        fillColor: panel,
         fillOpacity: 1
       });
       marker.bindTooltip(
@@ -125,7 +139,7 @@ export default function IncidentMap({
     if (highlightedReport && highlightedIncident) {
       overlay.addLayer(L.polyline(
         [[highlightedReport.lat, highlightedReport.lon], [highlightedIncident.lat, highlightedIncident.lon]],
-        { color: "#2b5fc4", weight: 2, dashArray: "6 6", opacity: 0.8 }
+        { color: accent, weight: 2, dashArray: "6 6", opacity: 0.8 }
       ));
     }
 
@@ -160,7 +174,9 @@ export default function IncidentMap({
     const incident = incidents.find(i => i.id === selectedId);
     if (!incident) return;
     flownRef.current = selectedId;
-    map.flyTo([incident.lat, incident.lon], Math.max(map.getZoom(), 6), { duration: 0.8 });
+    const zoom = Math.max(map.getZoom(), 6);
+    if (prefersReducedMotion()) map.setView([incident.lat, incident.lon], zoom);
+    else map.flyTo([incident.lat, incident.lon], zoom, { duration: 0.8 });
   }, [selectedId, incidents]);
 
   // A proposed fusion match needs both points in view, not just the incident.
@@ -170,10 +186,10 @@ export default function IncidentMap({
     const report = reports.find(item => item.id === highlightedReportId);
     const incident = incidents.find(item => item.id === selectedId);
     if (!report || !incident) return;
-    map.flyToBounds(
-      L.latLngBounds([[report.lat, report.lon], [incident.lat, incident.lon]]),
-      { padding: [70, 70], maxZoom: 11, duration: 0.65 }
-    );
+    const bounds = L.latLngBounds([[report.lat, report.lon], [incident.lat, incident.lon]]);
+    const options = { padding: [70, 70] as [number, number], maxZoom: 11 };
+    if (prefersReducedMotion()) map.fitBounds(bounds, options);
+    else map.flyToBounds(bounds, { ...options, duration: 0.65 });
   }, [highlightedReportId, selectedId, reports, incidents]);
 
   // Raw submissions that need review may not have an incident yet; pan to the
@@ -186,7 +202,10 @@ export default function IncidentMap({
       !Number.isFinite(highlightedSubmission.lat) ||
       !Number.isFinite(highlightedSubmission.lon)
     ) return;
-    map.flyTo([highlightedSubmission.lat!, highlightedSubmission.lon!], Math.max(map.getZoom(), 10), { duration: 0.65 });
+    const center: [number, number] = [highlightedSubmission.lat!, highlightedSubmission.lon!];
+    const zoom = Math.max(map.getZoom(), 10);
+    if (prefersReducedMotion()) map.setView(center, zoom);
+    else map.flyTo(center, zoom, { duration: 0.65 });
   }, [highlightedSubmission]);
 
   return <div ref={containerRef} className="incident-map" role="application" aria-label="Incident map" />;

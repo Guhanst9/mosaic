@@ -13,6 +13,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
     <html lang="en">
       <body>
         <main
+          role="alert"
           style={{
             minHeight: "100vh",
             display: "grid",
@@ -20,25 +21,25 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
             padding: 24,
             textAlign: "center",
             fontFamily: "system-ui, -apple-system, sans-serif",
-            background: "#f5f6f8",
-            color: "#182338"
+            background: "var(--bg-page, #f5f6f8)",
+            color: "var(--ink, #182338)"
           }}
         >
           <div style={{ maxWidth: 440 }}>
-            <p style={{ margin: "0 0 8px", fontSize: 11, fontWeight: 650, letterSpacing: "0.08em", textTransform: "uppercase", color: "#8792a3" }}>
+            <p style={{ margin: "0 0 8px", fontSize: 11, fontWeight: 650, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--ink-faint, #8792a3)" }}>
               Critical error
             </p>
             <h1 style={{ margin: "0 0 10px", fontSize: 24 }}>MOSAIC failed to load.</h1>
-            <p style={{ margin: "0 0 22px", color: "#5b6678", lineHeight: 1.55 }}>
+            <p style={{ margin: "0 0 22px", color: "var(--ink-sub, #5b6678)", lineHeight: 1.55 }}>
               The application hit an unrecoverable error while rendering. Reloading usually resolves this.
             </p>
             <button
               onClick={reset}
-              style={{ minHeight: 40, padding: "0 18px", border: 0, borderRadius: 6, background: "#2b5fc4", color: "#fff", fontSize: 13.5, fontWeight: 620, cursor: "pointer" }}
+              style={{ minHeight: 40, padding: "0 18px", border: 0, borderRadius: 6, background: "var(--accent, #2b5fc4)", color: "var(--accent-ink, #fff)", fontSize: 13.5, fontWeight: 620, cursor: "pointer" }}
             >
               Reload MOSAIC
             </button>
-            {error.digest && <p style={{ marginTop: 18, color: "#8792a3", fontSize: 11, wordBreak: "break-all" }}>Reference: {error.digest}</p>}
+            {error.digest && <p style={{ marginTop: 18, color: "var(--ink-faint, #8792a3)", fontSize: 11, wordBreak: "break-all" }}>Reference: {error.digest}</p>}
           </div>
         </main>
       </body>

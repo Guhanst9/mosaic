@@ -46,7 +46,7 @@ export function LoginForm() {
         <form onSubmit={signIn}>
           <label>Email<input type="email" required autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} /></label>
           <label>Password<input type="password" required autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} /></label>
-          {error && <div className="report-error">{error}</div>}
+          {error && <div className="report-error" role="alert">{error}</div>}
           <button disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
         </form>
       </section>

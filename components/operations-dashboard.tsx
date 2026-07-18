@@ -9,7 +9,7 @@ import {
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { calculateIncidentFormationSummary, type IncidentFormationSummary } from "@/lib/incident-formation";
 import type { AuditEvent, IntakeSubmission, RuntimeActionCard, RuntimeState } from "@/lib/server-types";
 import type { Incident, IncidentType, Report } from "@/lib/types";
@@ -58,12 +58,18 @@ const typeIcons: Record<IncidentType, typeof Activity> = {
 
 type View = "ops" | "evidence" | "resources" | "playbooks" | "audit";
 type Tab = "evidence" | "action" | "audit";
-type QueueSection = "public" | "review" | "incidents";
+type FeedTab = "public" | "review" | "incidents";
 
 const detailTabs: Array<[Tab, string]> = [
   ["evidence", "Evidence timeline"],
   ["action", "Response plan"],
   ["audit", "Activity"]
+];
+
+const feedTabs: Array<[FeedTab, string]> = [
+  ["public", "Public reports"],
+  ["review", "Needs review"],
+  ["incidents", "Incidents"]
 ];
 
 const railItems: Array<[View, string, typeof Activity]> = [
@@ -243,11 +249,7 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
   const [splitIds, setSplitIds] = useState<string[]>([]);
   const [layers, setLayers] = useState<MapLayers>({ reports: false, labels: false, radius: false });
   const [highlightedSubmissionId, setHighlightedSubmissionId] = useState("");
-  const [collapsedQueueSections, setCollapsedQueueSections] = useState<Record<QueueSection, boolean>>({
-    public: false,
-    review: false,
-    incidents: false
-  });
+  const [feedTab, setFeedTab] = useState<FeedTab>("public");
   const [statusFilter, setStatusFilter] = useState<"ACTIVE" | "RESOLVED" | "ALL">("ACTIVE");
   const [reviewCursor, setReviewCursor] = useState(0);
   const [connected, setConnected] = useState(true);
@@ -374,6 +376,10 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
   useEffect(() => {
     if (!tourOpen) return;
     setView(tourSteps[tourStep]?.view ?? "ops");
+    const target = tourSteps[tourStep]?.target;
+    if (target === "queue-public" || target === "queue-review" || target === "queue-incidents") {
+      setFeedTab(target.slice("queue-".length) as FeedTab);
+    }
   }, [tourOpen, tourStep]);
 
   const submissionReviews = state.submissions.filter(item => ["NEEDS_REVIEW", "FAILED"].includes(item.status));
@@ -556,10 +562,6 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
     setReviewId(item.id);
   }
 
-  function toggleQueueSection(section: QueueSection) {
-    setCollapsedQueueSections(current => ({ ...current, [section]: !current[section] }));
-  }
-
   async function signOut() {
     const client = createBrowserSupabase();
     if (client) await client.auth.signOut();
@@ -606,7 +608,7 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
         </header>
 
         {error && (
-          <button className="ops-error" onClick={() => setError("")} aria-live="polite">
+          <button className="ops-error" onClick={() => setError("")} role="alert" aria-live="assertive">
             <AlertTriangle size={14} />{error}<X size={13} />
           </button>
         )}
@@ -660,13 +662,33 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
               />
 
               <aside className="operations-feed">
-                <section data-tour="queue-public" className={`public-report-list${collapsedQueueSections.public ? " is-collapsed" : ""}`}>
-                  <header>
-                    <button className="feed-section-toggle" onClick={() => toggleQueueSection("public")} aria-expanded={!collapsedQueueSections.public}>
-                      <b>Public reports</b><span>{state.submissions.length}<ChevronRight className="feed-toggle-chevron" /></span>
+                <nav className="feed-tabs" aria-label="Report queue" role="tablist">
+                  <motion.span
+                    className="feed-tab-indicator"
+                    initial={false}
+                    animate={{ x: `${feedTabs.findIndex(([id]) => id === feedTab) * 100}%` }}
+                    transition={{ type: "spring", damping: 22, stiffness: 200 }}
+                  />
+                  {feedTabs.map(([id, label]) => (
+                    <button
+                      key={id}
+                      data-tour={`queue-${id}`}
+                      role="tab"
+                      className={feedTab === id ? "active" : ""}
+                      aria-selected={feedTab === id}
+                      aria-controls={`feed-panel-${id}`}
+                      onClick={() => setFeedTab(id)}
+                    >
+                      {label}
+                      <span>
+                        {id === "public" ? state.submissions.length : id === "review" ? submissionReviews.length + pending.length : visibleIncidents.length}
+                      </span>
                     </button>
-                  </header>
-                  {!collapsedQueueSections.public && <>
+                  ))}
+                </nav>
+
+                {feedTab === "public" && (
+                  <section id="feed-panel-public" className="public-report-list" role="tabpanel" aria-label="Public reports">
                     {state.submissions.slice(0, 8).map(item => (
                       <button key={item.id} onClick={() => item.status === "FUSED" && item.incidentId ? focusIncident(item.incidentId) : setReviewId(item.id)}>
                         <span className={`submission-state state-${item.status.toLowerCase()}`}>{submissionStatusLabels[item.status]}</span>
@@ -675,15 +697,11 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
                       </button>
                     ))}
                     {!state.submissions.length && <Empty text="New web and SMS reports will appear here" />}
-                  </>}
-                </section>
-                <section data-tour="queue-review" className={`review-stack${collapsedQueueSections.review ? " is-collapsed" : ""}`}>
-                  <header>
-                    <button className="feed-section-toggle" onClick={() => toggleQueueSection("review")} aria-expanded={!collapsedQueueSections.review}>
-                      <b>Needs review</b><span>{submissionReviews.length + pending.length}<ChevronRight className="feed-toggle-chevron" /></span>
-                    </button>
-                  </header>
-                  {!collapsedQueueSections.review && <>
+                  </section>
+                )}
+
+                {feedTab === "review" && (
+                  <section id="feed-panel-review" className="review-stack" role="tabpanel" aria-label="Needs review">
                     {visibleReviewCount > 0 && (
                       <p className="review-kbd-hint">
                         <kbd>j</kbd><kbd>k</kbd> select · <kbd>a</kbd> approve · <kbd>r</kbd> reject
@@ -725,20 +743,16 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
                       </article>
                     ))}
                     {!submissionReviews.length && !pending.length && <Empty text="Reports needing operator decisions appear here" />}
-                  </>}
-                </section>
-                <section data-tour="queue-incidents" className={`queue-list${collapsedQueueSections.incidents ? " is-collapsed" : ""}`}>
-                  <header>
-                    <button className="feed-section-toggle" onClick={() => toggleQueueSection("incidents")} aria-expanded={!collapsedQueueSections.incidents}>
-                      <b>Incidents</b><span>{visibleIncidents.length}<ChevronRight className="feed-toggle-chevron" /></span>
-                    </button>
+                  </section>
+                )}
+
+                {feedTab === "incidents" && (
+                  <section id="feed-panel-incidents" className="queue-list" role="tabpanel" aria-label="Incidents">
                     <div className="queue-status-filter" role="group" aria-label="Filter incident queue by status">
-                      <button className={statusFilter === "ACTIVE" ? "active" : ""} onClick={() => setStatusFilter("ACTIVE")}>Active</button>
-                      <button className={statusFilter === "RESOLVED" ? "active" : ""} onClick={() => setStatusFilter("RESOLVED")}>Resolved</button>
-                      <button className={statusFilter === "ALL" ? "active" : ""} onClick={() => setStatusFilter("ALL")}>All</button>
+                      <button className={statusFilter === "ACTIVE" ? "active" : ""} aria-pressed={statusFilter === "ACTIVE"} onClick={() => setStatusFilter("ACTIVE")}>Active</button>
+                      <button className={statusFilter === "RESOLVED" ? "active" : ""} aria-pressed={statusFilter === "RESOLVED"} onClick={() => setStatusFilter("RESOLVED")}>Resolved</button>
+                      <button className={statusFilter === "ALL" ? "active" : ""} aria-pressed={statusFilter === "ALL"} onClick={() => setStatusFilter("ALL")}>All</button>
                     </div>
-                  </header>
-                  {!collapsedQueueSections.incidents && <>
                     {visibleIncidents.map(i => {
                       const Icon = typeIcons[i.type];
                       const itemFormation = calculateIncidentFormationSummary(i, state.reports);
@@ -762,8 +776,8 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
                     {!visibleIncidents.length && (
                       <Empty text={statusFilter === "RESOLVED" ? "No resolved incidents yet" : "No public incidents yet"} />
                     )}
-                  </>}
-                </section>
+                  </section>
+                )}
               </aside>
             </div>
 
@@ -802,7 +816,7 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
                     </div>
                     <NearbyPanel incident={incident} onIncident={focusIncident} onReport={focusReport} />
                     {formation && <IncidentProvenance summary={formation} />}
-                    <nav aria-label="Incident detail">
+                    <nav aria-label="Incident detail" role="tablist">
                       <motion.span
                         className="detail-tab-indicator"
                         initial={false}
@@ -810,7 +824,15 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
                         transition={{ type: "spring", damping: 22, stiffness: 200 }}
                       />
                       {detailTabs.map(([id, label]) => (
-                        <button key={id} className={tab === id ? "active" : ""} onClick={() => setTab(id)}>
+                        <button
+                          key={id}
+                          id={`incident-tab-${id}`}
+                          role="tab"
+                          className={tab === id ? "active" : ""}
+                          aria-selected={tab === id}
+                          aria-controls={`incident-panel-${id}`}
+                          onClick={() => setTab(id)}
+                        >
                           {label}
                         </button>
                       ))}
@@ -851,7 +873,10 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
                   <div className="detail-body">
                     <motion.div
                       key={tab}
+                      id={`incident-panel-${tab}`}
                       className="detail-tab-panel"
+                      role="tabpanel"
+                      aria-labelledby={`incident-tab-${tab}`}
                       initial={{ opacity: 0.45 }}
                       animate={{ opacity: 1 }}
                       transition={{ duration: 0.18, ease: [0.22, 0.08, 0.16, 1] }}
@@ -888,10 +913,10 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
           </>
         ) : (
           <section className="module-view">
-            {view === "evidence" && <EvidenceView reports={state.reports} onOpen={focusReport} />}
-            {view === "resources" && <ResourcesView resources={state.resources} />}
+            {view === "evidence" && <EvidenceView reports={state.reports} loaded={loaded} connected={connected} onOpen={focusReport} />}
+            {view === "resources" && <ResourcesView resources={state.resources} loaded={loaded} connected={connected} />}
             {view === "playbooks" && <PlaybooksView />}
-            {view === "audit" && <AuditView events={state.audit} />}
+            {view === "audit" && <AuditView events={state.audit} loaded={loaded} connected={connected} />}
           </section>
         )}
       </section>
@@ -998,9 +1023,11 @@ function MapSearch({
   onSubmission: (id: string) => void;
   onAudit: (entityId: string) => void;
 }) {
+  const listId = useId();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [remote, setRemote] = useState<FederatedSearchResponse | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
   const needle = query.trim().toLowerCase();
 
   const hits = useMemo(() => {
@@ -1034,73 +1061,138 @@ function MapSearch({
   const fuzzyReports = (remote?.reports || []).filter(r => !hits.reports.some(x => x.id === r.id)).slice(0, 3);
   const submissionHits = (remote?.submissions || []).slice(0, 4);
   const auditHits = (remote?.audit || []).slice(0, 4);
-  const total = hits.incidents.length + hits.reports.length + fuzzyIncidents.length + fuzzyReports.length + submissionHits.length + auditHits.length;
+  const resultItems = [
+    ...hits.incidents.map(i => {
+      const Icon = typeIcons[i.type];
+      return {
+        key: `incident-${i.id}`,
+        className: "",
+        icon: <span className="hit-icon" style={{ color: i.color }}><Icon size={11} /></span>,
+        title: `${i.title} · ${i.location}`,
+        meta: `${i.id} · ${i.confidence}%`,
+        select: () => onIncident(i.id)
+      };
+    }),
+    ...hits.reports.map(r => {
+      const Icon = kindIcons[r.kind];
+      return {
+        key: `report-${r.id}`,
+        className: "",
+        icon: <span className="hit-icon report"><Icon size={11} /></span>,
+        title: r.translated,
+        meta: `${r.source ?? r.kind} · ${r.location}`,
+        select: () => onReport(r)
+      };
+    }),
+    ...fuzzyIncidents.map(i => {
+      const Icon = typeIcons[i.type];
+      return {
+        key: `fuzzy-incident-${i.id}`,
+        className: "hit-fuzzy",
+        icon: <span className="hit-icon" style={{ color: i.color }}><Icon size={11} /></span>,
+        title: `${i.title} · ${i.location}`,
+        meta: `Typo-tolerant match · ${i.id}`,
+        select: () => onIncident(i.id)
+      };
+    }),
+    ...fuzzyReports.map(r => {
+      const Icon = kindIcons[r.kind];
+      return {
+        key: `fuzzy-report-${r.id}`,
+        className: "hit-fuzzy",
+        icon: <span className="hit-icon report"><Icon size={11} /></span>,
+        title: r.translated,
+        meta: `Typo-tolerant match · ${r.location}`,
+        select: () => onReport(r)
+      };
+    }),
+    ...submissionHits.map(s => ({
+      key: `submission-${s.id}`,
+      className: "hit-fuzzy",
+      icon: <span className="hit-icon submission"><MessageSquareText size={11} /></span>,
+      title: s.extraction?.summary || s.rawText.slice(0, 60) || "Public submission",
+      meta: `${s.channel} · ${s.status}`,
+      select: () => onSubmission(s.id)
+    })),
+    ...auditHits.map(a => ({
+      key: `audit-${a.id}`,
+      className: "hit-fuzzy",
+      icon: <span className="hit-icon audit"><History size={11} /></span>,
+      title: a.detail,
+      meta: `${a.eventType} · ${a.entityId}`,
+      select: () => onAudit(a.entityId)
+    }))
+  ];
+  const total = resultItems.length;
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [query, total]);
+
+  function choose(item: (typeof resultItems)[number]) {
+    item.select();
+    setQuery("");
+    setOpen(false);
+  }
 
   return (
-    <div className="map-search-box" data-tour="map-search">
+    <div
+      className="map-search-box"
+      data-tour="map-search"
+      onBlur={event => {
+        const nextTarget = event.relatedTarget as Node | null;
+        if (!nextTarget || !event.currentTarget.contains(nextTarget)) setOpen(false);
+      }}
+    >
       <Search size={14} aria-hidden="true" />
       <input
         aria-label="Search operational picture"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={open && needle.length >= 2}
+        aria-controls={listId}
+        aria-activedescendant={open && total ? `${listId}-option-${activeIndex}` : undefined}
         placeholder="Search incidents, reports, places…"
         value={query}
         spellCheck={false}
         autoComplete="off"
         onChange={e => { setQuery(e.target.value); setOpen(true); }}
         onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
-        onKeyDown={e => { if (e.key === "Escape") { setQuery(""); setOpen(false); } }}
+        onKeyDown={e => {
+          if (e.key === "Escape") {
+            setQuery("");
+            setOpen(false);
+          } else if (e.key === "ArrowDown" && total) {
+            e.preventDefault();
+            setOpen(true);
+            setActiveIndex(index => (index + 1) % total);
+          } else if (e.key === "ArrowUp" && total) {
+            e.preventDefault();
+            setOpen(true);
+            setActiveIndex(index => (index - 1 + total) % total);
+          } else if (e.key === "Enter" && open && total) {
+            e.preventDefault();
+            choose(resultItems[activeIndex]);
+          }
+        }}
       />
       {open && needle.length >= 2 && (
-        <div className="search-results">
-          {hits.incidents.map(i => {
-            const Icon = typeIcons[i.type];
-            return (
-              <button key={i.id} onMouseDown={e => e.preventDefault()} onClick={() => { onIncident(i.id); setQuery(""); setOpen(false); }}>
-                <span className="hit-icon" style={{ color: i.color }}><Icon size={11} /></span>
-                <span className="hit-copy"><b>{i.title} · {i.location}</b><small>{i.id} · {i.confidence}%</small></span>
-              </button>
-            );
-          })}
-          {hits.reports.map(r => {
-            const Icon = kindIcons[r.kind];
-            return (
-              <button key={r.id} onMouseDown={e => e.preventDefault()} onClick={() => { onReport(r); setQuery(""); setOpen(false); }}>
-                <span className="hit-icon report"><Icon size={11} /></span>
-                <span className="hit-copy"><b>{r.translated}</b><small>{r.source ?? r.kind} · {r.location}</small></span>
-              </button>
-            );
-          })}
-          {fuzzyIncidents.map(i => {
-            const Icon = typeIcons[i.type];
-            return (
-              <button key={i.id} className="hit-fuzzy" onMouseDown={e => e.preventDefault()} onClick={() => { onIncident(i.id); setQuery(""); setOpen(false); }}>
-                <span className="hit-icon" style={{ color: i.color }}><Icon size={11} /></span>
-                <span className="hit-copy"><b>{i.title} · {i.location}</b><small>Typo-tolerant match · {i.id}</small></span>
-              </button>
-            );
-          })}
-          {fuzzyReports.map(r => {
-            const Icon = kindIcons[r.kind];
-            return (
-              <button key={r.id} className="hit-fuzzy" onMouseDown={e => e.preventDefault()} onClick={() => { onReport(r); setQuery(""); setOpen(false); }}>
-                <span className="hit-icon report"><Icon size={11} /></span>
-                <span className="hit-copy"><b>{r.translated}</b><small>Typo-tolerant match · {r.location}</small></span>
-              </button>
-            );
-          })}
-          {submissionHits.map(s => (
-            <button key={s.id} className="hit-fuzzy" onMouseDown={e => e.preventDefault()} onClick={() => { onSubmission(s.id); setQuery(""); setOpen(false); }}>
-              <span className="hit-icon submission"><MessageSquareText size={11} /></span>
-              <span className="hit-copy"><b>{s.extraction?.summary || s.rawText.slice(0, 60) || "Public submission"}</b><small>{s.channel} · {s.status}</small></span>
+        <div className="search-results" id={listId} role="listbox" aria-label="Search results">
+          {resultItems.map((item, index) => (
+            <button
+              key={item.key}
+              id={`${listId}-option-${index}`}
+              role="option"
+              aria-selected={index === activeIndex}
+              className={[item.className, index === activeIndex ? "active" : ""].filter(Boolean).join(" ")}
+              onMouseDown={e => e.preventDefault()}
+              onClick={() => choose(item)}
+            >
+              {item.icon}
+              <span className="hit-copy"><b>{item.title}</b><small>{item.meta}</small></span>
             </button>
           ))}
-          {auditHits.map(a => (
-            <button key={a.id} className="hit-fuzzy" onMouseDown={e => e.preventDefault()} onClick={() => { onAudit(a.entityId); setQuery(""); setOpen(false); }}>
-              <span className="hit-icon audit"><History size={11} /></span>
-              <span className="hit-copy"><b>{a.detail}</b><small>{a.eventType} · {a.entityId}</small></span>
-            </button>
-          ))}
-          {!total && <p>No matches for “{query.trim()}”</p>}
+          {!total && <p role="status">No matches for “{query.trim()}”</p>}
           {total > 0 && remote?.source === "typesense" && <p className="search-source-tag">Typo-tolerant search active</p>}
         </div>
       )}
@@ -1389,9 +1481,10 @@ function ModuleHead({ title, copy, meta }: { title: string; copy: string; meta?:
   );
 }
 
-function ModuleSearch({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+function ModuleSearch({ value, onChange, placeholder, label }: { value: string; onChange: (v: string) => void; placeholder: string; label: string }) {
   return (
     <label className="module-search">
+      <span className="sr-only">{label}</span>
       <Search size={14} aria-hidden="true" />
       <input
         value={value}
@@ -1405,7 +1498,7 @@ function ModuleSearch({ value, onChange, placeholder }: { value: string; onChang
   );
 }
 
-function EvidenceView({ reports, onOpen }: { reports: Report[]; onOpen: (r: Report) => void }) {
+function EvidenceView({ reports, loaded, connected, onOpen }: { reports: Report[]; loaded: boolean; connected: boolean; onOpen: (r: Report) => void }) {
   const [query, setQuery] = useState("");
   const [decision, setDecision] = useState("ALL");
   const needle = query.trim().toLowerCase();
@@ -1427,10 +1520,10 @@ function EvidenceView({ reports, onOpen }: { reports: Report[]; onOpen: (r: Repo
         meta={`${filtered.length} of ${reports.length} reports`}
       />
       <div className="module-toolbar">
-        <ModuleSearch value={query} onChange={setQuery} placeholder="Search reports, places, incidents…" />
+        <ModuleSearch value={query} onChange={setQuery} placeholder="Search reports, places, incidents…" label="Search evidence ledger" />
         <div className="filter-chips" role="group" aria-label="Filter by fusion decision">
           {decisions.map(d => (
-            <button key={d} className={decision === d ? "active" : ""} onClick={() => setDecision(d)}>
+            <button key={d} className={decision === d ? "active" : ""} aria-pressed={decision === d} onClick={() => setDecision(d)}>
               {d === "ALL" ? "All" : d.replaceAll("_", " ").toLowerCase()}
             </button>
           ))}
@@ -1452,7 +1545,7 @@ function EvidenceView({ reports, onOpen }: { reports: Report[]; onOpen: (r: Repo
             </button>
           );
         })}
-        {!filtered.length && <Empty text={reports.length ? "Nothing matches this filter" : "No reports ingested yet"} />}
+        {!filtered.length && <Empty text={!connected ? "Evidence is temporarily unavailable" : !loaded ? "Loading evidence ledger" : reports.length ? "Nothing matches this filter" : "No reports ingested yet"} />}
       </div>
     </div>
   );
@@ -1481,7 +1574,7 @@ const coordinationDirectory = [
   { name: "State EOC", role: "Escalation beyond regional capacity", channel: "EOC-STATE" }
 ];
 
-function ResourcesView({ resources }: { resources: RuntimeState["resources"] }) {
+function ResourcesView({ resources, loaded, connected }: { resources: RuntimeState["resources"]; loaded: boolean; connected: boolean }) {
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
 
@@ -1502,7 +1595,7 @@ function ResourcesView({ resources }: { resources: RuntimeState["resources"] }) 
         meta={`${resources.reduce((sum, r) => sum + r.available, 0)} units ready`}
       />
       <div className="module-toolbar">
-        <ModuleSearch value={query} onChange={setQuery} placeholder="Search teams, specialists, equipment…" />
+        <ModuleSearch value={query} onChange={setQuery} placeholder="Search teams, specialists, equipment…" label="Search response resources" />
       </div>
       {categories.map(category => (
         <section key={category} className="resource-category">
@@ -1529,7 +1622,7 @@ function ResourcesView({ resources }: { resources: RuntimeState["resources"] }) 
           </div>
         </section>
       ))}
-      {!filtered.length && <Empty text={resources.length ? "Nothing matches this search" : "Inventory loads with runtime state"} />}
+      {!filtered.length && <Empty text={!connected ? "Inventory is temporarily unavailable" : !loaded ? "Loading response resources" : resources.length ? "Nothing matches this search" : "Inventory loads with runtime state"} />}
 
       <section className="contact-directory">
         <h3><Radio size={14} /> Coordination directory</h3>
@@ -1770,7 +1863,7 @@ function PlaybooksView() {
   );
 }
 
-function AuditView({ events }: { events: RuntimeState["audit"] }) {
+function AuditView({ events, loaded, connected }: { events: RuntimeState["audit"]; loaded: boolean; connected: boolean }) {
   const [query, setQuery] = useState("");
   const [actor, setActor] = useState("ALL");
   const needle = query.trim().toLowerCase();
@@ -1790,10 +1883,10 @@ function AuditView({ events }: { events: RuntimeState["audit"] }) {
         meta={`${filtered.length} of ${events.length} events`}
       />
       <div className="module-toolbar">
-        <ModuleSearch value={query} onChange={setQuery} placeholder="Search events, incidents, details…" />
+        <ModuleSearch value={query} onChange={setQuery} placeholder="Search events, incidents, details…" label="Search audit trail" />
         <div className="filter-chips" role="group" aria-label="Filter by actor">
           {actors.map(a => (
-            <button key={a} className={actor === a ? "active" : ""} onClick={() => setActor(a)}>
+            <button key={a} className={actor === a ? "active" : ""} aria-pressed={actor === a} onClick={() => setActor(a)}>
               {a === "ALL" ? "All actors" : a === "MOSAIC" ? "System" : a.toLowerCase()}
             </button>
           ))}
@@ -1809,7 +1902,7 @@ function AuditView({ events }: { events: RuntimeState["audit"] }) {
             <em className={e.actor === "MOSAIC" ? "system" : ""}><ShieldCheck size={11} />{e.actor}</em>
           </div>
         ))}
-        {!filtered.length && <Empty text={events.length ? "Nothing matches this filter" : "Actions will be recorded here as they happen"} />}
+        {!filtered.length && <Empty text={!connected ? "Audit trail is temporarily unavailable" : !loaded ? "Loading audit trail" : events.length ? "Nothing matches this filter" : "Actions will be recorded here as they happen"} />}
       </div>
     </div>
   );
@@ -1915,7 +2008,7 @@ function SubmissionReview({
               if (media.kind === "PHOTO") return <img key={media.slot} src={src} alt="Submitted scene evidence" />;
               return <audio key={media.slot} controls src={src} />;
             })}
-            {submission.error && <div className="review-failure"><AlertTriangle />{submission.error}</div>}
+            {submission.error && <div className="review-failure" role="alert"><AlertTriangle />{submission.error}</div>}
           </section>
           {extraction ? (
             <form id="submission-review-form" className="review-fields" onSubmit={approve}>
@@ -1950,16 +2043,21 @@ function SubmissionReview({
                   onChange={event => setReplyText(event.target.value)}
                   maxLength={500}
                   rows={2}
+                  aria-label="Reply message to reporter"
                   placeholder="Type a message for the reporter — it will be translated automatically and sent by SMS."
                 />
                 <button type="button" disabled={replyBusy || !replyText.trim()} onClick={sendReply}><Send />{replyBusy ? "Sending…" : "Send"}</button>
               </div>
             )}
-            {replyNotice && <p className="reply-notice">{replyNotice}</p>}
+            {replyNotice && <p className="reply-notice" aria-live="polite">{replyNotice}</p>}
           </section>
         </div>
         <footer>
-          <div className="reject-control"><input value={rejectReason} onChange={event => setRejectReason(event.target.value)} placeholder="Reason for rejection" /><button disabled={busy || rejectReason.trim().length < 3} onClick={() => action("reject", { reason: rejectReason })}>Reject</button></div>
+          <div className="reject-control">
+            <label className="sr-only" htmlFor={`reject-${submission.id}`}>Reason for rejection</label>
+            <input id={`reject-${submission.id}`} value={rejectReason} onChange={event => setRejectReason(event.target.value)} placeholder="Reason for rejection" />
+            <button disabled={busy || rejectReason.trim().length < 3} onClick={() => action("reject", { reason: rejectReason })}>Reject</button>
+          </div>
           <button disabled={busy} onClick={() => action("retry")}>Retry processing</button>
           {extraction && <button className="approve-fuse" disabled={busy} type="submit" form="submission-review-form"><Check />Approve and fuse</button>}
         </footer>
@@ -2070,7 +2168,7 @@ function IntakeModal({
             />
             {file && <b>{file.name} · {(file.size / 1024 / 1024).toFixed(2)} MB</b>}
           </label>
-          {error && <div className="intake-error wide" aria-live="polite"><AlertTriangle />{error}</div>}
+          {error && <div className="intake-error wide" role="alert"><AlertTriangle />{error}</div>}
         </div>
         <footer>
           <button type="button" onClick={onClose}>CANCEL</button>

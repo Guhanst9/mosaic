@@ -25,7 +25,7 @@ const aiSchema = z.object({
 });
 
 let openai: OpenAI | null = null;
-function getOpenAI() {
+export function getOpenAI() {
   if (!process.env.OPENAI_API_KEY) return null;
   if (!openai) openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: 60_000, maxRetries: 1 });
   return openai;
@@ -246,9 +246,9 @@ function makeReport(submission: IntakeSubmission): Report {
     lat: submission.lat!,
     lon: submission.lon!,
     confidence: 0,
-    contribution: `Public ${submission.channel === "SMS" ? "SMS/MMS" : "web"} report processed through structured intake.`,
+    contribution: `Public ${submission.channel === "SMS" ? "SMS/MMS" : submission.channel === "VOICE" ? "voice call" : "web"} report processed through structured intake.`,
     status: "unverified",
-    source: submission.channel === "SMS" ? "PUBLIC SMS" : "PUBLIC WEB",
+    source: submission.channel === "SMS" ? "PUBLIC SMS" : submission.channel === "VOICE" ? "PUBLIC VOICE" : "PUBLIC WEB",
     externalId: submission.externalId,
     submissionId: submission.id,
     hazards: extraction.hazards,
