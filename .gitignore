@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Next.js and build output
+.next/
+out/
+output/
+*.tsbuildinfo
+
+# Local environment files
+.env
+.env.local
+.env.*.local
+
+# Vercel and Supabase local state
+.vercel/
+supabase/.temp/
+
+# Runtime data and uploaded media
+data/*
+!data/.gitkeep
+
+# Logs and OS metadata
+*.log
+.DS_Store
