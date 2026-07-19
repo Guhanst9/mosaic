@@ -26,9 +26,11 @@ export async function POST(request: NextRequest) {
     const contentType = audio.type.split(";")[0];
     if (!allowedAudio.has(contentType)) return NextResponse.json({ error: "This recording format is not supported" }, { status: 415 });
     if (!audio.size || audio.size > 15 * 1024 * 1024) return NextResponse.json({ error: "The voice note must be between 1 byte and 15 MB" }, { status: 413 });
-    const transcript = await transcribeAudioBytes(new Uint8Array(await audio.arrayBuffer()), audio.name, contentType);
-    const englishTranscript = await translateTranscriptToEnglish(transcript);
-    return NextResponse.json({ transcript: englishTranscript });
+    const originalTranscript = await transcribeAudioBytes(new Uint8Array(await audio.arrayBuffer()), audio.name, contentType);
+    const englishTranscript = await translateTranscriptToEnglish(originalTranscript);
+    // The reporter sees English, but the original-language transcript must remain
+    // available to the operator as evidence.
+    return NextResponse.json({ transcript: englishTranscript, originalTranscript });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Voice transcription failed";
     return NextResponse.json({ error: message }, { status: message.includes("OPENAI_API_KEY") ? 503 : 502 });

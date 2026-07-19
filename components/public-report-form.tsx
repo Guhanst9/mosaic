@@ -16,6 +16,7 @@ export function PublicReportForm({ workspaceSlug, heading = "Report what is happ
   const [photo, setPhoto] = useState<File>();
   const [audio, setAudio] = useState<File>();
   const [transcript, setTranscript] = useState("");
+  const [originalTranscript, setOriginalTranscript] = useState("");
   const [transcribing, setTranscribing] = useState(false);
   const [transcriptNotice, setTranscriptNotice] = useState("");
   const [recording, setRecording] = useState(false);
@@ -106,7 +107,8 @@ export function PublicReportForm({ workspaceSlug, heading = "Report what is happ
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Automatic transcription failed");
       setTranscript(result.transcript || "");
-      setTranscriptNotice(result.transcript ? "Review the transcript and correct anything that was misheard." : "No speech was detected. The recording will still be sent.");
+      setOriginalTranscript(result.originalTranscript || "");
+      setTranscriptNotice(result.transcript ? "Review the English transcript and correct anything that was misheard." : "No speech was detected. The recording will still be sent.");
     } catch {
       setTranscriptNotice("Automatic transcript unavailable. The recording will still be sent for command-center processing.");
     } finally {
@@ -176,7 +178,7 @@ export function PublicReportForm({ workspaceSlug, heading = "Report what is happ
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          text: text.trim(), voiceTranscript: transcript.trim() || undefined,
+          text: text.trim(), voiceTranscript: originalTranscript.trim() || transcript.trim() || undefined,
           workspaceSlug,
           locationText: location.trim() || undefined, contactPhone: phone.replace(/[\s().-]/g, "") || undefined,
           lat: coords?.lat, lon: coords?.lon,
@@ -264,11 +266,11 @@ export function PublicReportForm({ workspaceSlug, heading = "Report what is happ
           </div>
           {(photo || audio) && <div className="attachment-list">
             {photo && <span><Camera />{photo.name}<button type="button" onClick={() => setPhoto(undefined)} aria-label="Remove photo"><X /></button></span>}
-            {audio && <span><Mic />Voice note · {Math.max(1, elapsed)}s<button type="button" onClick={() => { setAudio(undefined); setTranscript(""); setTranscriptNotice(""); }} aria-label="Remove voice note"><X /></button></span>}
+            {audio && <span><Mic />Voice note · {Math.max(1, elapsed)}s<button type="button" onClick={() => { setAudio(undefined); setTranscript(""); setOriginalTranscript(""); setTranscriptNotice(""); }} aria-label="Remove voice note"><X /></button></span>}
           </div>}
           {audio && (
             <section className="voice-transcript" aria-live="polite">
-              <header><span><Mic /><b>Voice transcript</b></span>{transcribing && <em>Transcribing…</em>}</header>
+              <header><span><Mic /><b>English voice transcript</b></span>{transcribing && <em>Transcribing…</em>}</header>
               {transcribing ? (
                 <div className="transcript-loading" aria-label="Creating transcript"><i /><i /><i /></div>
               ) : (
@@ -277,8 +279,8 @@ export function PublicReportForm({ workspaceSlug, heading = "Report what is happ
                   onChange={event => setTranscript(event.target.value)}
                   maxLength={5000}
                   rows={4}
-                  placeholder="The transcript will appear here after recording. You can also type a correction."
-                  aria-label="Editable voice transcript"
+                  placeholder="The English transcript will appear here after recording. You can also type a correction."
+                  aria-label="Editable English voice transcript"
                 />
               )}
               {transcriptNotice && <p>{transcriptNotice}</p>}
