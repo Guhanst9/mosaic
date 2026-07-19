@@ -884,11 +884,6 @@ body.panel-resizing * { cursor: inherit !important; }
    share the top row — give the tab nav its own full-width row so labels are never squeezed
    into a nonexistent 5th column and clipped down to just the active-tab underline. */
 @media (min-width: 781px) {
-  .real-detail {
-    display: grid;
-    grid-template-rows: 152px 38px minmax(0, 1fr);
-    overflow: hidden;
-  }
   .real-detail > header {
     height: 152px;
     grid-template-columns: minmax(230px, 0.85fr) minmax(240px, 1fr) minmax(220px, 0.8fr);
@@ -919,7 +914,6 @@ body.panel-resizing * { cursor: inherit !important; }
     padding: 0 18px;
     border-top: 1px solid var(--line);
   }
-  .detail-body { height: auto; min-height: 0; }
 }
 
 .detail-toolbar {
@@ -1211,7 +1205,6 @@ body.panel-resizing * { cursor: inherit !important; }
 /* ---------------- Feeds dock ---------------- */
 
 .replay-dock {
-  grid-row: 2;
   grid-column: 2;
   min-width: 0;
   padding: 0 14px;
@@ -1221,9 +1214,6 @@ body.panel-resizing * { cursor: inherit !important; }
   gap: 12px;
   background: var(--bg-panel);
   box-shadow: 0 -1px 0 var(--line);
-  position: relative;
-  z-index: 30;
-  isolation: isolate;
 }
 .replay-dock > div:first-child { display: flex; align-items: center; gap: 10px; }
 .replay-dock > div:first-child svg { width: 17px; color: var(--accent); }
