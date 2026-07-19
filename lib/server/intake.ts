@@ -128,13 +128,29 @@ function inferType(text: string): IncidentType {
   return "OTHER";
 }
 
+const spokenNumbers: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5,
+  six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15,
+  sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20
+};
+
+function victimRangeFromEvidence(text: string): [number, number] | undefined {
+  const numeric = text.match(/\b(\d+)\s*(?:-|to)?\s*(\d+)?\s+(?:people|persons|victims?|injured|trapped)\b/i);
+  if (numeric) {
+    const first = Number(numeric[1]);
+    const second = numeric[2] ? Number(numeric[2]) : first;
+    if (Number.isFinite(first) && Number.isFinite(second)) return [Math.min(first, second), Math.max(first, second)];
+  }
+  const spoken = text.match(/\b(${Object.keys(spokenNumbers).join("|")})\s+(?:people|persons|victims?|injured|trapped)\b/i);
+  if (!spoken) return undefined;
+  const count = spokenNumbers[spoken[1].toLowerCase()];
+  return count === undefined ? undefined : [count, count];
+}
+
 function fallbackExtraction(submission: IntakeSubmission, transcript: string): ExtractedEmergency {
   const combined = [submission.rawText, transcript].filter(Boolean).join("\n").trim();
-  const victimMatch = combined.match(/(\d+)\s*(?:-|to)\s*(\d+)\s+(?:people|victims?)/i);
-  const singleVictim = combined.match(/(\d+)\s+(?:people|victims?|trapped|injured)/i);
-  const victims: [number, number] | undefined = victimMatch
-    ? [Number(victimMatch[1]), Number(victimMatch[2])]
-    : singleVictim ? [Number(singleVictim[1]), Number(singleVictim[1])] : undefined;
+  const victims = victimRangeFromEvidence(combined);
   const extraction: ExtractedEmergency = {
     incidentType: inferType(combined),
     sourceLanguage: "Unknown",
@@ -207,7 +223,7 @@ async function extractEmergency(submission: IntakeSubmission, transcript: string
   if (!parsed) throw new Error("OpenAI returned no structured extraction");
   const victims = parsed.victimMin !== null && parsed.victimMax !== null
     ? [Math.min(parsed.victimMin, parsed.victimMax), Math.max(parsed.victimMin, parsed.victimMax)] as [number, number]
-    : undefined;
+    : victimRangeFromEvidence([submission.rawText, transcript].filter(Boolean).join("\n"));
   const extraction: ExtractedEmergency = {
     incidentType: parsed.incidentType,
     sourceLanguage: parsed.sourceLanguage,
