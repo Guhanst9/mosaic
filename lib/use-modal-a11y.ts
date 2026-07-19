@@ -11,6 +11,11 @@ const FOCUSABLE = 'a[href], button:not([disabled]), textarea, input, select, [ta
  */
 export function useModalA11y<T extends HTMLElement>(active: boolean, onClose: () => void) {
   const containerRef = useRef<T | null>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!active) return;
@@ -22,12 +27,13 @@ export function useModalA11y<T extends HTMLElement>(active: boolean, onClose: ()
         ? Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(el => el.offsetParent !== null)
         : [];
 
-    (focusable()[0] ?? container)?.focus();
+    const initialFocus = container?.querySelector<HTMLElement>("[data-autofocus]");
+    (initialFocus ?? focusable()[0] ?? container)?.focus();
 
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.stopPropagation();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key !== "Tab") return;
@@ -53,7 +59,7 @@ export function useModalA11y<T extends HTMLElement>(active: boolean, onClose: ()
       document.body.style.overflow = previousOverflow;
       previouslyFocused?.focus?.();
     };
-  }, [active, onClose]);
+  }, [active]);
 
   return containerRef;
 }

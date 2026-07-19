@@ -456,6 +456,28 @@
   .receipt-actions a { width: 100%; }
 }
 
+/* The public form has to remain calm on narrow, older phone viewports too. */
+@media (max-width: 390px) {
+  .report-card { padding-inline: 16px; }
+  .report-heading { margin-top: 22px; }
+
+  .report-eyebrow {
+    font-size: 10.5px;
+    line-height: 1.4;
+    letter-spacing: 0.055em;
+    text-wrap: balance;
+  }
+
+  .campus-report-link {
+    width: 100%;
+    min-height: 0;
+    padding: 12px 14px;
+    align-items: flex-start;
+    line-height: 1.4;
+    text-wrap: pretty;
+  }
+}
+
 /* ---------------- Operator sign in: night console ---------------- */
 
 .login-shell {

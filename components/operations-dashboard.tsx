@@ -2057,6 +2057,7 @@ function SubmissionReview({
   const [replyText, setReplyText] = useState("");
   const [replyBusy, setReplyBusy] = useState(false);
   const [replyNotice, setReplyNotice] = useState("");
+  const [approving, setApproving] = useState(false);
   const dialogRef = useModalA11y<HTMLElement>(true, onClose);
 
   async function sendReply() {
@@ -2096,6 +2097,7 @@ function SubmissionReview({
   async function approve(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
+    setApproving(true);
     setError("");
     try {
       const form = new FormData(event.currentTarget);
@@ -2117,7 +2119,10 @@ function SubmissionReview({
       onFused(result.incident.id);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Approval failed");
-    } finally { setBusy(false); }
+    } finally {
+      setApproving(false);
+      setBusy(false);
+    }
   }
 
   return (
@@ -2198,7 +2203,18 @@ function SubmissionReview({
             <button disabled={busy || rejectReason.trim().length < 3} onClick={() => action("reject", { reason: rejectReason })}>Reject</button>
           </div>
           <button disabled={busy} onClick={() => action("retry")}>Retry processing</button>
-          {extraction && <button className="approve-fuse" disabled={busy} type="submit" form="submission-review-form"><Check />Approve and fuse</button>}
+          {extraction && (
+            <button
+              className="approve-fuse"
+              disabled={busy || approving}
+              type="submit"
+              form="submission-review-form"
+              aria-busy={approving}
+            >
+              {approving ? <span className="button-spinner" aria-hidden="true" /> : <Check />}
+              <span>{approving ? "Approving…" : "Approve and fuse"}</span>
+            </button>
+          )}
         </footer>
       </section>
     </div>
@@ -2272,7 +2288,7 @@ function IntakeModal({
         <div className="intake-fields">
           <label className="wide">
             <span>ORIGINAL REPORT *</span>
-            <textarea name="text" required minLength={3} placeholder="Enter transcript, message, or responder observation…" />
+            <textarea name="text" required minLength={3} placeholder="Enter transcript, message, or responder observation…" data-autofocus />
           </label>
           <label className="wide">
             <span>ENGLISH TRANSLATION <em>optional</em></span>

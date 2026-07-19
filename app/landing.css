@@ -417,32 +417,13 @@
 .operations-ribbon small { color: var(--landing-muted); font-size: 11px; font-weight: 620; }
 .operations-ribbon b { margin-top: 4px; overflow: hidden; color: var(--landing-ink); font-size: 14px; font-weight: 650; white-space: nowrap; text-overflow: ellipsis; }
 .operations-ribbon > i {
-  position: relative;
-  height: 24px;
-  margin-inline: 12px;
-  background: transparent;
-}
-.operations-ribbon > i::before,
-.operations-ribbon > i::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-}
-.operations-ribbon > i::before {
-  left: 0;
-  right: 0;
+  display: block;
   height: 1px;
-  background: linear-gradient(90deg, transparent, var(--landing-line-strong) 18%, var(--landing-line-strong) 82%, transparent);
+  margin-inline: 12px;
+  background: var(--landing-line-strong);
 }
 .operations-ribbon > i::after {
-  left: 50%;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--landing-green);
-  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.94), 0 0 0 13px rgba(22, 122, 90, 0.1);
-  transform: translate(-50%, -50%);
+  content: none;
 }
 
 /* Main sections */
@@ -640,10 +621,11 @@
 
   .operations-ribbon { width: calc(100% - 36px); margin-top: 0; padding: 22px 16px; grid-template-columns: 1fr; gap: 12px; }
   .operations-ribbon::before { content: none; }
-  .operations-ribbon > i { width: 20px; height: 20px; margin: -2px 0 -2px 9px; }
-  .operations-ribbon > i::before,
-  .operations-ribbon > i::after { left: 50%; top: 50%; right: auto; bottom: auto; }
-  .operations-ribbon > i::before { width: 1px; height: 20px; background: var(--landing-line-strong); transform: translate(-50%, -50%); }
+  .operations-ribbon > i {
+    width: 1px;
+    height: 20px;
+    margin: -2px 0 -2px 9px;
+  }
   .landing-section, .workflow-section, .report-guidance { padding-top: 88px; padding-bottom: 88px; }
   .section-intro { margin-bottom: 42px; }
   .decision-proof { margin-top: 74px; padding: 24px 18px; gap: 36px; border-radius: 12px; }
