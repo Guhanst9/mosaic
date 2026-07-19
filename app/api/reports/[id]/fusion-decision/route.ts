@@ -10,7 +10,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const body = await request.json();
     if (typeof body.accept !== "boolean") throw new Error("accept must be boolean");
     return NextResponse.json(
-      await mutateState(state => resolveFusionReview(state, id, body.accept, operator.email))
+      await mutateState(operator.workspace.id, state => resolveFusionReview(state, id, body.accept, operator.email))
     );
   } catch (error) {
     return NextResponse.json(

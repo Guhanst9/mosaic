@@ -8,7 +8,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const operator = await requireOperator();
     const { id } = await params;
     await request.json().catch(() => ({}));
-    return NextResponse.json(await mutateState(state => reopenIncident(state, id, operator.email)));
+    return NextResponse.json(await mutateState(operator.workspace.id, state => reopenIncident(state, id, operator.email)));
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Reopen failed" },

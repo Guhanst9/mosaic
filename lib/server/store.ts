@@ -1,8 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { RuntimeState } from "../server-types";
+import { ingest } from "./engine";
 import { scheduleReindex } from "./search";
 import { assertProductionPersistence, getSupabaseAdmin, hasSupabase } from "./supabase";
+import { DEFAULT_WORKSPACE_ID, normalizeWorkspaceId, uwInitialState, type WorkspaceId } from "../workspaces";
 
 const databasePath = process.env.MOSAIC_DATABASE_PATH || path.join(process.cwd(), "data", "mosaic.sqlite");
 
@@ -50,7 +52,8 @@ export async function getDb(): Promise<SqliteDatabase> {
   return dbPromise;
 }
 
-export const emptyState = (): RuntimeState => ({
+export const emptyState = (workspaceId: string = DEFAULT_WORKSPACE_ID): RuntimeState => {
+  const base: RuntimeState = {
   reports: [],
   incidents: [],
   actionCards: [],
@@ -69,29 +72,55 @@ export const emptyState = (): RuntimeState => ({
     { type: "air_quality_unit", total: 2, available: 2 },
     { type: "hazmat_unit", total: 2, available: 2 }
   ]
-});
+  };
+
+  if (normalizeWorkspaceId(workspaceId) !== "uw-seattle") return base;
+  const { state: seeded, seedReports } = uwInitialState(base);
+  for (const item of seedReports) {
+    try {
+      ingest(seeded, item);
+    } catch {
+      // A seed should never block the workspace from loading.
+    }
+  }
+  return seeded;
+};
 
 const collections = ["reports", "incidents", "actionCards", "audit", "resources", "submissions"] as const;
 
-export async function readState(): Promise<RuntimeState> {
+function storageCollection(workspaceId: WorkspaceId, collection: string) {
+  return workspaceId === DEFAULT_WORKSPACE_ID ? collection : `${workspaceId}:${collection}`;
+}
+
+function sanitizeState(state: RuntimeState, workspaceId: WorkspaceId): RuntimeState {
+  state.resources = state.resources.map(resource => ({
+    ...resource,
+    available: Math.min(resource.total, Math.max(0, resource.available))
+  }));
+  state.submissions = state.submissions.map(item => ({ ...item, workspaceId: item.workspaceId || workspaceId }));
+  return state;
+}
+
+export async function readState(workspaceIdInput: string = DEFAULT_WORKSPACE_ID): Promise<RuntimeState> {
   assertProductionPersistence();
+  const workspaceId = normalizeWorkspaceId(workspaceIdInput);
   if (hasSupabase()) {
     const admin = getSupabaseAdmin()!;
-    const { data, error } = await admin.from("runtime_state").select("payload").eq("id", "default").maybeSingle();
+    const { data, error } = await admin.from("runtime_state").select("payload").eq("id", workspaceId).maybeSingle();
     if (error) throw error;
     if (!data) {
-      const initial = emptyState();
-      await persistSupabase(initial);
+      const initial = emptyState(workspaceId);
+      await persistSupabase(workspaceId, initial);
       return initial;
     }
-    return { ...emptyState(), ...(data.payload as RuntimeState) };
+    return sanitizeState({ ...emptyState(workspaceId), ...(data.payload as RuntimeState) }, workspaceId);
   }
   const db = await getDb();
-  const state = emptyState();
+  const state = emptyState(workspaceId);
   for (const collection of collections) {
     const rows = db
       .prepare("SELECT payload FROM runtime_records WHERE collection=? ORDER BY ordinal")
-      .all(collection) as Array<{ payload: string }>;
+      .all(storageCollection(workspaceId, collection)) as Array<{ payload: string }>;
     if (rows.length) {
       (state[collection] as unknown[]).splice(0, Infinity, ...rows.map(row => JSON.parse(row.payload)));
     }
@@ -100,19 +129,20 @@ export async function readState(): Promise<RuntimeState> {
     | { value: string }
     | undefined;
   if (meta) state.lastSync = meta.value;
-  return state;
+  return sanitizeState(state, workspaceId);
 }
 
-async function persist(state: RuntimeState) {
+async function persist(workspaceId: WorkspaceId, state: RuntimeState) {
   const db = await getDb();
   db.exec("BEGIN IMMEDIATE");
   try {
     const clear = db.prepare("DELETE FROM runtime_records WHERE collection=?");
     const insert = db.prepare("INSERT INTO runtime_records(collection,id,payload,ordinal) VALUES(?,?,?,?)");
     for (const collection of collections) {
-      clear.run(collection);
+      const storageKey = storageCollection(workspaceId, collection);
+      clear.run(storageKey);
       (state[collection] as Array<{ id?: string; incidentId?: string; type?: string }>).forEach((item, index) =>
-        insert.run(collection, item.id ?? item.incidentId ?? item.type ?? String(index), JSON.stringify(item), index)
+        insert.run(storageKey, item.id ?? item.incidentId ?? item.type ?? String(index), JSON.stringify(item), index)
       );
     }
     if (state.lastSync) {
@@ -129,47 +159,72 @@ async function persist(state: RuntimeState) {
   }
 }
 
-export async function writeState(state: RuntimeState) {
+export async function writeState(workspaceIdOrState: string | RuntimeState, maybeState?: RuntimeState) {
   assertProductionPersistence();
-  if (hasSupabase()) await persistSupabase(state);
-  else await persist(state);
+  const workspaceId = typeof workspaceIdOrState === "string" ? normalizeWorkspaceId(workspaceIdOrState) : DEFAULT_WORKSPACE_ID;
+  const state = typeof workspaceIdOrState === "string" ? maybeState! : workspaceIdOrState;
+  if (hasSupabase()) await persistSupabase(workspaceId, state);
+  else await persist(workspaceId, state);
 }
 
-async function persistSupabase(state: RuntimeState) {
+type WorkspaceRow = Record<string, unknown> & { workspace_id?: WorkspaceId };
+
+function isMissingWorkspaceIdColumn(error: unknown) {
+  if (!error || typeof error !== "object") return false;
+  const value = error as { code?: string; message?: string; details?: string; hint?: string };
+  const text = `${value.code ?? ""} ${value.message ?? ""} ${value.details ?? ""} ${value.hint ?? ""}`.toLowerCase();
+  return text.includes("workspace_id") && (text.includes("schema cache") || text.includes("could not find") || text.includes("pgrst204"));
+}
+
+function withoutWorkspaceId<T extends WorkspaceRow>(row: T) {
+  const { workspace_id: _workspaceId, ...rest } = row;
+  return rest;
+}
+
+async function upsertWorkspaceRows(table: "intake_submissions" | "submission_media" | "audit_events", rows: WorkspaceRow[]) {
+  const admin = getSupabaseAdmin()!;
+  const { error } = await admin.from(table).upsert(rows);
+  if (!error) return;
+  if (!isMissingWorkspaceIdColumn(error)) throw error;
+
+  const { error: retryError } = await admin.from(table).upsert(rows.map(withoutWorkspaceId));
+  if (retryError) throw retryError;
+}
+
+async function persistSupabase(workspaceId: WorkspaceId, state: RuntimeState) {
   const admin = getSupabaseAdmin()!;
   const { error } = await admin.from("runtime_state").upsert({
-    id: "default",
+    id: workspaceId,
     payload: state,
     updated_at: new Date().toISOString()
   });
   if (error) throw error;
 
   if (state.submissions.length) {
-    const { error: submissionError } = await admin.from("intake_submissions").upsert(
-      state.submissions.map(item => ({
-        id: item.id,
-        channel: item.channel,
-        status: item.status,
-        created_at: item.createdAt,
-        updated_at: item.updatedAt,
-        raw_text: item.rawText,
-        transcript: item.transcript ?? null,
-        contact_phone: item.contactPhone ?? null,
-        location_text: item.locationText ?? null,
-        lat: item.lat ?? null,
-        lon: item.lon ?? null,
-        location_source: item.locationSource ?? null,
-        extraction: item.extraction ?? null,
-        incident_id: item.incidentId ?? null,
-        report_id: item.reportId ?? null,
-        error: item.error ?? null,
-        external_id: item.externalId ?? null
-      }))
-    );
-    if (submissionError) throw submissionError;
+    await upsertWorkspaceRows("intake_submissions", state.submissions.map(item => ({
+      id: item.id,
+      workspace_id: workspaceId,
+      channel: item.channel,
+      status: item.status,
+      created_at: item.createdAt,
+      updated_at: item.updatedAt,
+      raw_text: item.rawText,
+      transcript: item.transcript ?? null,
+      contact_phone: item.contactPhone ?? null,
+      location_text: item.locationText ?? null,
+      lat: item.lat ?? null,
+      lon: item.lon ?? null,
+      location_source: item.locationSource ?? null,
+      extraction: item.extraction ?? null,
+      incident_id: item.incidentId ?? null,
+      report_id: item.reportId ?? null,
+      error: item.error ?? null,
+      external_id: item.externalId ?? null
+    })));
 
     const media = state.submissions.flatMap(item => item.media.map(file => ({
       submission_id: item.id,
+      workspace_id: workspaceId,
       slot: file.slot,
       kind: file.kind,
       object_path: file.path,
@@ -177,39 +232,44 @@ async function persistSupabase(state: RuntimeState) {
       content_type: file.contentType,
       size_bytes: file.size
     })));
-    if (media.length) {
-      const { error: mediaError } = await admin.from("submission_media").upsert(media);
-      if (mediaError) throw mediaError;
-    }
+    if (media.length) await upsertWorkspaceRows("submission_media", media);
   }
 
   if (state.audit.length) {
-    const { error: auditError } = await admin.from("audit_events").upsert(
-      state.audit.map(event => ({
-        id: event.id,
-        occurred_at: event.time,
-        entity_id: event.entityId,
-        actor: event.actor,
-        event_type: event.eventType,
-        detail: event.detail
-      }))
-    );
-    if (auditError) throw auditError;
+    await upsertWorkspaceRows("audit_events", state.audit.map(event => ({
+      id: event.id,
+      workspace_id: workspaceId,
+      occurred_at: event.time,
+      entity_id: event.entityId,
+      actor: event.actor,
+      event_type: event.eventType,
+      detail: event.detail
+    })));
   }
 }
 
 // Serialize mutations so concurrent API calls read-modify-write atomically.
 let queue = Promise.resolve();
-export function mutateState<T>(mutation: (state: RuntimeState) => T | Promise<T>): Promise<T> {
+export function mutateState<T>(workspaceIdOrMutation: string | ((state: RuntimeState) => T | Promise<T>), maybeMutation?: (state: RuntimeState) => T | Promise<T>): Promise<T> {
+  const workspaceId = typeof workspaceIdOrMutation === "string" ? normalizeWorkspaceId(workspaceIdOrMutation) : DEFAULT_WORKSPACE_ID;
+  const mutation = typeof workspaceIdOrMutation === "string" ? maybeMutation! : workspaceIdOrMutation;
   const operation = queue.then(async () => {
-    const state = await readState();
+    const state = await readState(workspaceId);
     const result = await mutation(state);
-    await writeState(state);
-    scheduleReindex(state);
+    await writeState(workspaceId, state);
+    scheduleReindex(state, workspaceId);
     return result;
   });
   queue = operation.then(() => undefined, () => undefined);
   return operation;
+}
+
+export async function workspaceIdForSubmission(id: string) {
+  for (const workspaceId of ["default", "uw-seattle"] as const) {
+    const state = await readState(workspaceId);
+    if (state.submissions.some(item => item.id === id)) return workspaceId;
+  }
+  return DEFAULT_WORKSPACE_ID;
 }
 
 export async function closeDatabaseForTests() {

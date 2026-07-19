@@ -4,12 +4,20 @@ import { ingest } from "@/lib/server/engine";
 import type { Report } from "@/lib/types";
 import { reportInputSchema } from "@/lib/validation";
 import { requireOperator } from "@/lib/server/auth";
+import { resolveLocationDetails } from "@/lib/workspaces";
 
 export async function POST(request: NextRequest) {
   try {
-    await requireOperator();
+    const operator = await requireOperator();
     const body = reportInputSchema.parse(await request.json());
     const reportedAt = body.reportedAt ?? new Date().toISOString();
+    const locationDetails = resolveLocationDetails({
+      workspaceId: operator.workspace.id,
+      text: [body.text, body.location, body.landmark].filter(Boolean).join(" "),
+      locationText: body.location,
+      lat: body.lat,
+      lon: body.lon
+    });
     const report: Report = {
       id: `R-OP-${Date.now().toString(36).toUpperCase()}`,
       reportedAt,
@@ -24,16 +32,17 @@ export async function POST(request: NextRequest) {
       translated: body.translation || body.text,
       type: body.type,
       incidentId: "",
-      location: body.location,
-      landmark: body.landmark || body.location,
+      location: locationDetails?.facilityName || body.location,
+      landmark: locationDetails?.facilityName || body.landmark || body.location,
       victims: body.victims,
       lat: body.lat,
-      lon: body.lon,
+      lon: locationDetails?.lon ?? body.lon,
       confidence: 0,
       contribution: "Submitted by an operator through live intake.",
-      status: "unverified"
+      status: "unverified",
+      locationDetails
     };
-    return NextResponse.json(await mutateState(state => ingest(state, report)), { status: 201 });
+    return NextResponse.json(await mutateState(operator.workspace.id, state => ingest(state, report)), { status: 201 });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Invalid request" },

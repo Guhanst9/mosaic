@@ -8,7 +8,7 @@ import { createBrowserSupabase } from "@/lib/supabase-browser";
 type Coordinates = { lat: number; lon: number };
 type UploadTarget = { slot: "photo" | "audio"; mode: "local" | "supabase"; path: string; token?: string; uploadUrl?: string };
 
-export function PublicReportForm() {
+export function PublicReportForm({ workspaceSlug, heading = "Report what is happening" }: { workspaceSlug?: "uw-seattle"; heading?: string }) {
   const [text, setText] = useState("");
   const [location, setLocation] = useState("");
   const [phone, setPhone] = useState("");
@@ -177,6 +177,7 @@ export function PublicReportForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           text: text.trim(), voiceTranscript: transcript.trim() || undefined,
+          workspaceSlug,
           locationText: location.trim() || undefined, contactPhone: phone.replace(/[\s().-]/g, "") || undefined,
           lat: coords?.lat, lon: coords?.lon,
           media: files.map(({ slot, file }) => ({ slot, name: file.name, contentType: file.type, size: file.size }))
@@ -201,7 +202,7 @@ export function PublicReportForm() {
   }
 
   if (receipt) return (
-    <main className="report-shell">
+    <main className={["report-shell", workspaceSlug === "uw-seattle" && "report-shell-uw"].filter(Boolean).join(" ")}>
       <section className="report-card report-success" aria-live="polite">
         <span className="report-success-icon"><CheckCircle2 /></span>
         <p className="report-eyebrow">Report received</p>
@@ -211,30 +212,31 @@ export function PublicReportForm() {
         <p className="receipt-note">MOSAIC does not provide emergency dispatch. Use your receipt ID below to check status or add an update.</p>
         <div className="receipt-actions">
           <Link className="exit-report" href="/"><House />Exit to MOSAIC home</Link>
-          <Link href="/report" onClick={() => window.location.reload()}>Send another report</Link>
+          <Link href={workspaceSlug === "uw-seattle" ? "/report/uw" : "/report"} onClick={() => window.location.reload()}>Send another report</Link>
         </div>
         <p className="receipt-status-link">
-          <Link href={`/report/status?id=${encodeURIComponent(receipt)}`}>Check status or add an update later</Link>
+          <Link href={`/report/status?id=${encodeURIComponent(receipt)}${workspaceSlug === "uw-seattle" ? "&workspace=uw-seattle" : ""}`}>Check status or add an update later</Link>
         </p>
       </section>
     </main>
   );
 
   return (
-    <main className="report-shell">
+    <main className={["report-shell", workspaceSlug === "uw-seattle" && "report-shell-uw"].filter(Boolean).join(" ")}>
       <header className="report-topbar">
         <Link href="/"><ArrowLeft /> MOSAIC</Link>
-        <span>Public condition report</span>
+        <span>{workspaceSlug === "uw-seattle" ? "UW Seattle Campus Safety" : "Public condition report"}</span>
       </header>
       <section className="report-card">
-        <div className="emergency-notice">
-          <AlertTriangle />
-          <div><strong>This prototype is not 911.</strong><p>If anyone is in immediate danger, call or text 911 now. This form does not dispatch emergency services.</p></div>
-        </div>
         <div className="report-heading">
           <p className="report-eyebrow">Help the command center understand the scene</p>
-          <h1>Report what is happening</h1>
+          <h1>{heading}</h1>
           <p>Send only what you can safely observe. You can type, attach one photo, or record a voice note.</p>
+          {!workspaceSlug && (
+            <Link className="campus-report-link" href="/report/uw">
+              Reporting from UW Seattle? Use the campus reporting page.
+            </Link>
+          )}
         </div>
         <form onSubmit={submit}>
           <label className="report-field">

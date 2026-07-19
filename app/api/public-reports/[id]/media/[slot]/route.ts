@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readState } from "@/lib/server/store";
+import { readState, workspaceIdForSubmission } from "@/lib/server/store";
 import { writeMedia } from "@/lib/server/media-storage";
 
 export const runtime = "nodejs";
@@ -7,7 +7,8 @@ export const runtime = "nodejs";
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string; slot: string }> }) {
   try {
     const { id, slot } = await params;
-    const state = await readState();
+    const workspaceId = await workspaceIdForSubmission(id);
+    const state = await readState(workspaceId);
     const submission = state.submissions.find(item => item.id === id && item.channel === "WEB");
     const media = submission?.media.find(item => item.slot === slot);
     if (!media) return NextResponse.json({ error: "Unknown upload target" }, { status: 404 });

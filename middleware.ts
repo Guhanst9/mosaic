@@ -31,7 +31,13 @@ export async function middleware(request: NextRequest) {
       }
     }
   );
-  const { data: { user } } = await client.auth.getUser();
+  let user = null;
+  try {
+    const result = await client.auth.getUser();
+    user = result.data.user;
+  } catch {
+    if (!isDashboard) return response;
+  }
 
   // The command center is restricted to administrator accounts.
   if (isDashboard && !devBypass()) {

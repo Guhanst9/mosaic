@@ -4,6 +4,7 @@ import { requireOperator } from "@/lib/server/auth";
 import { promoteSubmission } from "@/lib/server/intake";
 import { mutateState } from "@/lib/server/store";
 import { incidentTypes } from "@/lib/validation";
+import { UW_WORKSPACE_ID, isOnUwCampus, resolveLocationDetails } from "@/lib/workspaces";
 
 const correctionSchema = z.object({
   incidentType: z.enum(incidentTypes),
@@ -17,7 +18,11 @@ const correctionSchema = z.object({
   victimMax: z.number().int().nonnegative().nullable().optional(),
   hazards: z.array(z.string().trim().max(150)).max(20).default([]),
   accessProblems: z.array(z.string().trim().max(150)).max(20).default([]),
-  extractionNotes: z.array(z.string().trim().max(250)).max(20).default([])
+  extractionNotes: z.array(z.string().trim().max(250)).max(20).default([]),
+  facility: z.string().trim().max(160).optional(),
+  floor: z.string().trim().max(30).optional(),
+  room: z.string().trim().max(40).optional(),
+  entrance: z.string().trim().max(120).optional()
 });
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -25,31 +30,44 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const operator = await requireOperator();
     const { id } = await params;
     const input = correctionSchema.parse(await request.json());
-    await mutateState(state => {
+    await mutateState(operator.workspace.id, state => {
       const item = state.submissions.find(submission => submission.id === id);
       if (!item) throw new Error("Submission not found");
       if (item.status === "REJECTED") throw new Error("Rejected reports must be retried before approval");
       const min = input.victimMin ?? undefined;
       const max = input.victimMax ?? undefined;
+      const locationDetails = resolveLocationDetails({
+        workspaceId: operator.workspace.id,
+        text: [input.facility, input.floor && `floor ${input.floor}`, input.room && `room ${input.room}`, input.entrance].filter(Boolean).join(" "),
+        locationText: input.location,
+        lat: input.lat,
+        lon: input.lon,
+        accessProblems: input.accessProblems,
+        previous: item.locationDetails
+      });
+      const approvedLat = locationDetails?.lat ?? (operator.workspace.id !== UW_WORKSPACE_ID || isOnUwCampus(input.lat, input.lon) ? input.lat : undefined);
+      const approvedLon = locationDetails?.lon ?? (operator.workspace.id !== UW_WORKSPACE_ID || isOnUwCampus(input.lat, input.lon) ? input.lon : undefined);
       item.extraction = {
         incidentType: input.incidentType,
         sourceLanguage: item.extraction?.sourceLanguage || "Unknown",
         translatedText: input.translatedText || input.summary,
         summary: input.summary,
-        location: input.location,
-        landmark: input.landmark,
+        location: locationDetails?.facilityName || input.location,
+        landmark: locationDetails?.facilityName || input.landmark,
         victims: min !== undefined && max !== undefined ? [Math.min(min, max), Math.max(min, max)] : undefined,
         hazards: input.hazards,
         accessProblems: input.accessProblems,
-        extractionNotes: input.extractionNotes
+        extractionNotes: input.extractionNotes,
+        locationDetails
       };
-      item.lat = input.lat;
-      item.lon = input.lon;
-      item.locationText = input.location;
+      item.lat = approvedLat;
+      item.lon = approvedLon;
+      item.locationText = locationDetails?.facilityName || input.location;
+      item.locationDetails = locationDetails;
       item.locationSource = "OPERATOR";
       item.updatedAt = new Date().toISOString();
     });
-    const incident = await promoteSubmission(id, operator.email);
+    const incident = await promoteSubmission(id, operator.email, operator.workspace.id);
     return NextResponse.json({ ok: true, incident });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Approval failed";

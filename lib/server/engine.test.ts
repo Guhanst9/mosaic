@@ -243,6 +243,36 @@ describe("action approval", () => {
     expect(incident.status).toBe("CONFIRMED");
   });
 
+  it("rechecks live inventory before approval so resources never drop below zero", () => {
+    const state = emptyState();
+    const first = ingest(state, makeReport({
+      type: "FLOOD",
+      kind: "FIELD",
+      translated: "Floodwater entering a building",
+      lat: 35,
+      lon: -117
+    })).incident;
+    const second = ingest(state, makeReport({
+      type: "FLOOD",
+      kind: "FIELD",
+      translated: "Floodwater covering a different road",
+      lat: 40,
+      lon: -117
+    })).incident;
+    const third = ingest(state, makeReport({
+      type: "FLOOD",
+      kind: "FIELD",
+      translated: "Floodwater around another neighborhood",
+      lat: 45,
+      lon: -117
+    })).incident;
+
+    approveAction(state, first.id, "TESTER");
+    approveAction(state, second.id, "TESTER");
+    expect(() => approveAction(state, third.id, "TESTER")).toThrow("Action cannot be approved while resources are unavailable");
+    expect(state.resources.find(r => r.type === "swiftwater_team")?.available).toBe(0);
+  });
+
   it("freezes an approved card so later evidence cannot drift reserved quantities", () => {
     const state = emptyState();
     const incident = ingest(state, makeReport({})).incident;

@@ -14,7 +14,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const { id } = await params;
     const { message } = replySchema.parse(await request.json());
 
-    const submission = await mutateState(state => state.submissions.find(item => item.id === id));
+    const submission = await mutateState(operator.workspace.id, state => state.submissions.find(item => item.id === id));
     if (!submission) throw new Error("Submission not found");
     if (!submission.contactPhone) throw new Error("This report has no callback number to reply to");
 
@@ -30,7 +30,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       translated,
       language
     };
-    await mutateState(state => {
+    await mutateState(operator.workspace.id, state => {
       const current = state.submissions.find(item => item.id === id);
       if (!current) return;
       current.replies = [...(current.replies || []), reply];

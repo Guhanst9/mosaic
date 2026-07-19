@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { transcribeAudioBytes } from "@/lib/server/transcription";
+import { transcribeAudioBytes, translateTranscriptToEnglish } from "@/lib/server/transcription";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -27,7 +27,8 @@ export async function POST(request: NextRequest) {
     if (!allowedAudio.has(contentType)) return NextResponse.json({ error: "This recording format is not supported" }, { status: 415 });
     if (!audio.size || audio.size > 15 * 1024 * 1024) return NextResponse.json({ error: "The voice note must be between 1 byte and 15 MB" }, { status: 413 });
     const transcript = await transcribeAudioBytes(new Uint8Array(await audio.arrayBuffer()), audio.name, contentType);
-    return NextResponse.json({ transcript });
+    const englishTranscript = await translateTranscriptToEnglish(transcript);
+    return NextResponse.json({ transcript: englishTranscript });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Voice transcription failed";
     return NextResponse.json({ error: message }, { status: message.includes("OPENAI_API_KEY") ? 503 : 502 });

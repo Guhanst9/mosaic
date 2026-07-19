@@ -7,7 +7,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const operator = await requireOperator();
     const { id } = await params;
     const body = await request.json().catch(() => ({}));
-    await mutateState(state =>
+    await mutateState(operator.workspace.id, state =>
       state.audit.push({
         id: crypto.randomUUID(),
         time: new Date().toISOString(),

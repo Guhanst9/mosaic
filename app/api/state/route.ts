@@ -6,8 +6,8 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    await requireOperator();
-    return NextResponse.json(await readState(), { headers:{"Cache-Control":"no-store"} });
+    const operator = await requireOperator();
+    return NextResponse.json(await readState(operator.workspace.id), { headers:{"Cache-Control":"no-store"} });
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

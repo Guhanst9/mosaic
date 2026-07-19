@@ -1,4 +1,4 @@
-import type { Incident, Report } from "./types";
+import type { Incident, LocationDetails, Report } from "./types";
 
 export interface ResourceRecord {
   type: string;
@@ -36,6 +36,30 @@ export interface RuntimeState {
   submissions: IntakeSubmission[];
   /** ISO timestamp of the last live-feed synchronization */
   lastSync?: string;
+}
+
+export interface WorkspaceTheme {
+  accent: string;
+  accentDeep: string;
+  accentSoft: string;
+}
+
+export interface WorkspaceMapConfig {
+  center: [number, number];
+  zoom: number;
+  minZoom?: number;
+}
+
+export interface WorkspaceConfig {
+  id: string;
+  slug: string;
+  name: string;
+  shortName: string;
+  cssClass?: string;
+  theme: WorkspaceTheme;
+  map: WorkspaceMapConfig;
+  directoryEnabled: boolean;
+  externalFeedsDefault: boolean;
 }
 
 export type SubmissionStatus = "RECEIVED" | "PROCESSING" | "NEEDS_REVIEW" | "FUSED" | "REJECTED" | "FAILED";
@@ -77,9 +101,11 @@ export interface ExtractedEmergency {
   hazards: string[];
   accessProblems: string[];
   extractionNotes: string[];
+  locationDetails?: LocationDetails;
 }
 
 export interface IntakeSubmission {
+  workspaceId?: string;
   id: string;
   channel: "WEB" | "SMS" | "VOICE";
   status: SubmissionStatus;
@@ -100,6 +126,7 @@ export interface IntakeSubmission {
   externalId?: string;
   replies?: ReporterReply[];
   followUps?: FollowUp[];
+  locationDetails?: LocationDetails;
 }
 
 export interface IngestResult {

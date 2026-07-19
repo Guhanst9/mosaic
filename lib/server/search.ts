@@ -2,6 +2,7 @@ import Typesense, { type Client } from "typesense";
 import type { CollectionFieldSchema } from "typesense/lib/Typesense/Collection";
 import type { AuditEvent, IntakeSubmission, RuntimeState } from "../server-types";
 import type { Incident, Report } from "../types";
+import { UW_WORKSPACE_ID, uwFacilities, type FacilityRecord } from "../workspaces";
 
 /**
  * Typesense is an optional enhancement layer, never the source of truth — the
@@ -41,7 +42,8 @@ const COLLECTIONS = {
   incidents: "mosaic_incidents",
   reports: "mosaic_reports",
   submissions: "mosaic_submissions",
-  audit: "mosaic_audit"
+  audit: "mosaic_audit",
+  facilities: "mosaic_facilities"
 } as const;
 
 type CollectionName = (typeof COLLECTIONS)[keyof typeof COLLECTIONS];
@@ -53,6 +55,7 @@ const schemas: Record<CollectionName, CollectionFieldSchema[]> = {
     { name: "type", type: "string", facet: true },
     { name: "priority", type: "string", facet: true },
     { name: "status", type: "string", facet: true },
+    { name: "workspace_id", type: "string", facet: true },
     { name: "location", type: "string" },
     { name: "confidence", type: "int32" },
     { name: "victims", type: "string", optional: true },
@@ -65,6 +68,7 @@ const schemas: Record<CollectionName, CollectionFieldSchema[]> = {
     { name: "kind", type: "string", facet: true },
     { name: "status", type: "string", facet: true },
     { name: "source", type: "string", optional: true, facet: true },
+    { name: "workspace_id", type: "string", facet: true },
     { name: "translated", type: "string" },
     { name: "original", type: "string" },
     { name: "location", type: "string" },
@@ -76,6 +80,7 @@ const schemas: Record<CollectionName, CollectionFieldSchema[]> = {
     { name: "id", type: "string" },
     { name: "channel", type: "string", facet: true },
     { name: "status", type: "string", facet: true },
+    { name: "workspace_id", type: "string", facet: true },
     { name: "raw_text", type: "string", optional: true },
     { name: "transcript", type: "string", optional: true },
     { name: "location_text", type: "string", optional: true },
@@ -88,8 +93,18 @@ const schemas: Record<CollectionName, CollectionFieldSchema[]> = {
     { name: "entity_id", type: "string", facet: true },
     { name: "actor", type: "string", facet: true },
     { name: "event_type", type: "string", facet: true },
+    { name: "workspace_id", type: "string", facet: true },
     { name: "detail", type: "string" },
     { name: "time", type: "int64" }
+  ],
+  [COLLECTIONS.facilities]: [
+    { name: "id", type: "string" },
+    { name: "workspace_id", type: "string", facet: true },
+    { name: "name", type: "string" },
+    { name: "code", type: "string" },
+    { name: "aliases", type: "string[]" },
+    { name: "address", type: "string" },
+    { name: "location_point", type: "geopoint" }
   ]
 };
 
@@ -104,20 +119,22 @@ async function freshCollection(c: Client, name: CollectionName) {
 
 /** Full drop-and-rebuild resync. Cheap at hackathon data volumes and always correct — no
  * per-mutation delete tracking needed for merges/splits/rejections. */
-export async function reindexAll(state: RuntimeState) {
+export async function reindexAll(state: RuntimeState, workspaceId = "default") {
   const c = getClient();
   if (!c) return;
   try {
     await Promise.all(Object.values(COLLECTIONS).map(name => freshCollection(c, name)));
     await Promise.all([
       state.incidents.length &&
-        c.collections(COLLECTIONS.incidents).documents().import(state.incidents.map(incidentDoc), { action: "upsert" }),
+        c.collections(COLLECTIONS.incidents).documents().import(state.incidents.map(item => incidentDoc(item, workspaceId)), { action: "upsert" }),
       state.reports.length &&
-        c.collections(COLLECTIONS.reports).documents().import(state.reports.map(reportDoc), { action: "upsert" }),
+        c.collections(COLLECTIONS.reports).documents().import(state.reports.map(item => reportDoc(item, workspaceId)), { action: "upsert" }),
       state.submissions.length &&
-        c.collections(COLLECTIONS.submissions).documents().import(state.submissions.map(submissionDoc), { action: "upsert" }),
+        c.collections(COLLECTIONS.submissions).documents().import(state.submissions.map(item => submissionDoc(item, workspaceId)), { action: "upsert" }),
       state.audit.length &&
-        c.collections(COLLECTIONS.audit).documents().import(state.audit.map(auditDoc), { action: "upsert" })
+        c.collections(COLLECTIONS.audit).documents().import(state.audit.map(item => auditDoc(item, workspaceId)), { action: "upsert" }),
+      workspaceId === UW_WORKSPACE_ID &&
+        c.collections(COLLECTIONS.facilities).documents().import(uwFacilities.map(facilityDoc), { action: "upsert" })
     ]);
   } catch (error) {
     console.error("[search] reindex failed", error instanceof Error ? error.message : error);
@@ -127,22 +144,23 @@ export async function reindexAll(state: RuntimeState) {
 // Debounced so a burst of mutations (e.g. a 40-item feed sync) triggers one
 // rebuild instead of forty. The final call always carries the latest state.
 let reindexTimer: ReturnType<typeof setTimeout> | null = null;
-export function scheduleReindex(state: RuntimeState) {
+export function scheduleReindex(state: RuntimeState, workspaceId = "default") {
   if (!hasSearch()) return;
   if (reindexTimer) clearTimeout(reindexTimer);
   reindexTimer = setTimeout(() => {
     reindexTimer = null;
-    void reindexAll(state);
+    void reindexAll(state, workspaceId);
   }, 400);
 }
 
-function incidentDoc(incident: Incident) {
+function incidentDoc(incident: Incident, workspaceId: string) {
   const doc: Record<string, unknown> = {
     id: incident.id,
     title: incident.title,
     type: incident.type,
     priority: incident.priority,
     status: incident.status,
+    workspace_id: workspaceId,
     location: incident.location,
     confidence: incident.confidence
   };
@@ -151,7 +169,7 @@ function incidentDoc(incident: Incident) {
   return doc;
 }
 
-function reportDoc(report: Report) {
+function reportDoc(report: Report, workspaceId: string) {
   const doc: Record<string, unknown> = {
     id: report.id,
     incident_id: report.incidentId || "",
@@ -159,6 +177,7 @@ function reportDoc(report: Report) {
     kind: report.kind,
     status: report.status,
     source: report.source || "",
+    workspace_id: workspaceId,
     translated: report.translated,
     original: report.original,
     location: report.location,
@@ -169,11 +188,12 @@ function reportDoc(report: Report) {
   return doc;
 }
 
-function submissionDoc(submission: IntakeSubmission) {
+function submissionDoc(submission: IntakeSubmission, workspaceId: string) {
   return {
     id: submission.id,
     channel: submission.channel,
     status: submission.status,
+    workspace_id: workspaceId,
     raw_text: submission.rawText || "",
     transcript: submission.transcript || "",
     location_text: submission.locationText || "",
@@ -183,15 +203,37 @@ function submissionDoc(submission: IntakeSubmission) {
   };
 }
 
-function auditDoc(event: AuditEvent) {
+function auditDoc(event: AuditEvent, workspaceId: string) {
   return {
     id: event.id,
     entity_id: event.entityId,
     actor: event.actor,
     event_type: event.eventType,
+    workspace_id: workspaceId,
     detail: event.detail,
     time: new Date(event.time).getTime()
   };
+}
+
+function facilityDoc(facility: FacilityRecord) {
+  return {
+    id: facility.id,
+    workspace_id: UW_WORKSPACE_ID,
+    name: facility.name,
+    code: facility.code,
+    aliases: facility.aliases,
+    address: facility.address,
+    location_point: [facility.lat, facility.lon]
+  };
+}
+
+async function ensureFacilityIndex(c: Client) {
+  try {
+    await c.collections(COLLECTIONS.facilities).retrieve();
+  } catch {
+    await c.collections().create({ name: COLLECTIONS.facilities, fields: schemas[COLLECTIONS.facilities] });
+  }
+  await c.collections(COLLECTIONS.facilities).documents().import(uwFacilities.map(facilityDoc), { action: "upsert" });
 }
 
 export interface FederatedSearchResult {
@@ -207,17 +249,17 @@ export interface FederatedSearchResult {
  * Returns null when Typesense isn't configured so callers fall back to the
  * naive in-memory filter.
  */
-export async function federatedSearch(state: RuntimeState, query: string): Promise<FederatedSearchResult | null> {
+export async function federatedSearch(state: RuntimeState, query: string, workspaceId = "default"): Promise<FederatedSearchResult | null> {
   const c = getClient();
   if (!c || !query.trim()) return null;
   try {
     const q = query.trim();
     const { results } = await c.multiSearch.perform<Record<string, unknown>[]>({
       searches: [
-        { collection: COLLECTIONS.incidents, query_by: "id,title,location,type,priority" },
-        { collection: COLLECTIONS.reports, query_by: "id,translated,original,location,landmark,source" },
-        { collection: COLLECTIONS.submissions, query_by: "id,raw_text,transcript,location_text,summary" },
-        { collection: COLLECTIONS.audit, query_by: "entity_id,detail,event_type,actor" }
+        { collection: COLLECTIONS.incidents, query_by: "id,title,location,type,priority", filter_by: `workspace_id:=${workspaceId}` },
+        { collection: COLLECTIONS.reports, query_by: "id,translated,original,location,landmark,source", filter_by: `workspace_id:=${workspaceId}` },
+        { collection: COLLECTIONS.submissions, query_by: "id,raw_text,transcript,location_text,summary", filter_by: `workspace_id:=${workspaceId}` },
+        { collection: COLLECTIONS.audit, query_by: "entity_id,detail,event_type,actor", filter_by: `workspace_id:=${workspaceId}` }
       ]
     }, { q, num_typos: 2, typo_tokens_threshold: 1, per_page: 8 });
 
@@ -239,6 +281,28 @@ export async function federatedSearch(state: RuntimeState, query: string): Promi
   }
 }
 
+export async function searchCampusFacility(query: string, workspaceId = "default"): Promise<FacilityRecord | null> {
+  const c = getClient();
+  if (!c || workspaceId !== UW_WORKSPACE_ID || !query.trim()) return null;
+  try {
+    await ensureFacilityIndex(c);
+    const result = await c.collections(COLLECTIONS.facilities).documents().search({
+      q: query.trim(),
+      query_by: "name,code,aliases,address",
+      filter_by: `workspace_id:=${workspaceId}`,
+      num_typos: 2,
+      typo_tokens_threshold: 1,
+      per_page: 1
+    });
+    const document = result.hits?.[0]?.document as { id?: unknown } | undefined;
+    const id = document?.id;
+    return typeof id === "string" ? uwFacilities.find(item => item.id === id) ?? null : null;
+  } catch (error) {
+    console.error("[search] campus facility search failed", error instanceof Error ? error.message : error);
+    return null;
+  }
+}
+
 export interface NearbyResult {
   incidents: Array<Incident & { distanceMeters: number }>;
   reports: Array<Report & { distanceMeters: number }>;
@@ -249,11 +313,11 @@ export interface NearbyResult {
  * carries — no new fields, just Typesense's native geopoint filter/sort
  * instead of a hand-rolled haversine loop over every record.
  */
-export async function nearbySearch(state: RuntimeState, lat: number, lon: number, radiusKm: number): Promise<NearbyResult | null> {
+export async function nearbySearch(state: RuntimeState, lat: number, lon: number, radiusKm: number, workspaceId = "default"): Promise<NearbyResult | null> {
   const c = getClient();
   if (!c) return null;
   try {
-    const geoFilter = `location_point:(${lat}, ${lon}, ${radiusKm} km)`;
+    const geoFilter = `workspace_id:=${workspaceId} && location_point:(${lat}, ${lon}, ${radiusKm} km)`;
     const geoSort = `location_point(${lat}, ${lon}):asc`;
     const { results } = await c.multiSearch.perform<Record<string, unknown>[]>({
       searches: [

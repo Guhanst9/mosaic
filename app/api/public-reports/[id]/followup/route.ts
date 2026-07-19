@@ -2,7 +2,7 @@ import { after, NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { processSubmission } from "@/lib/server/intake";
 import { rateLimiter } from "@/lib/server/rate-limit";
-import { mutateState } from "@/lib/server/store";
+import { mutateState, workspaceIdForSubmission } from "@/lib/server/store";
 
 const bodySchema = z.object({ text: z.string().trim().min(3).max(2000) });
 const rateLimitedByIp = rateLimiter(10, 60 * 60 * 1000);
@@ -12,13 +12,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   try {
     const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
     const { id } = await params;
+    const workspaceId = await workspaceIdForSubmission(id);
     if (rateLimitedByIp(ip) || rateLimitedBySubmission(id)) {
       return NextResponse.json({ error: "Too many updates from this connection. Try again later." }, { status: 429 });
     }
     const { text } = bodySchema.parse(await request.json());
     const now = new Date().toISOString();
 
-    const outcome = await mutateState(state => {
+    const outcome = await mutateState(workspaceId, state => {
       const submission = state.submissions.find(item => item.id === id);
       if (!submission) throw new Error("No report found for that receipt ID");
       if (submission.status === "REJECTED") {
@@ -50,7 +51,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return { reprocess: true };
     });
 
-    if (outcome.reprocess) after(() => processSubmission(id));
+    if (outcome.reprocess) after(() => processSubmission(id, workspaceId));
     return NextResponse.json({ ok: true, reprocessing: outcome.reprocess });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Update failed";

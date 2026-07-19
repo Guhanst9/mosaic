@@ -7,8 +7,8 @@ export const runtime = "nodejs";
 
 export async function POST() {
   try {
-    await requireOperator();
-    const result = await mutateState(async state => {
+    const operator = await requireOperator();
+    const result = await mutateState(operator.workspace.id, async state => {
       const summary = await syncFeeds(state);
       return { ...summary, state };
     });

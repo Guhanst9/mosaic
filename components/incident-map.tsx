@@ -2,13 +2,16 @@
 
 import L from "leaflet";
 import { useEffect, useRef } from "react";
-import type { IntakeSubmission } from "@/lib/server-types";
+import type { IntakeSubmission, WorkspaceConfig } from "@/lib/server-types";
 import type { Incident, Report } from "@/lib/types";
+import { UW_WORKSPACE_ID, uwFacilities } from "@/lib/workspaces";
 
 export interface MapLayers {
   reports: boolean;
   labels: boolean;
   radius: boolean;
+  facilities?: boolean;
+  entrances?: boolean;
 }
 
 type RespondStatus = "ready" | "shortage" | "approved" | "empty";
@@ -24,6 +27,7 @@ interface IncidentMapProps {
   onSelectIncident: (id: string) => void;
   onSelectReport: (report: Report) => void;
   onRespond: (id: string) => void;
+  workspace?: WorkspaceConfig;
 }
 
 const TILE_URL = "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png";
@@ -43,7 +47,7 @@ function cssToken(name: string, fallback: string) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 }
 
-function incidentIcon(incident: Incident, selected: boolean, showLabel: boolean, respondStatus?: RespondStatus) {
+function incidentIcon(incident: Incident, selected: boolean, showLabel: boolean, respondStatus?: RespondStatus, campus = false) {
   // The respond button rides inside the same label element as the id/confidence
   // text so it stacks below them in normal flow instead of needing hand-tuned offsets.
   const respondButton = selected
@@ -53,10 +57,28 @@ function incidentIcon(incident: Incident, selected: boolean, showLabel: boolean,
     ? `<span class="pin-label">${escapeHtml(incident.id)}<small>${incident.confidence}% · ${incident.reportIds.length} SOURCES</small>${respondButton}</span>`
     : "";
   return L.divIcon({
-    className: "incident-marker",
+    className: campus ? "incident-marker campus-incident" : "incident-marker",
     html: `<span class="pin-shape ${selected ? "selected" : ""} ${incident.status.toLowerCase()}" style="--pin:${incident.color}"><b>${incident.reportIds.length}</b></span>${label}`,
-    iconSize: [30, 30],
+    iconSize: campus ? [140, 96] : [30, 30],
     iconAnchor: [15, 15]
+  });
+}
+
+function facilityIcon(name: string, code: string, selected: boolean) {
+  return L.divIcon({
+    className: "facility-marker",
+    html: `<span class="${selected ? "selected" : ""}"><b>${escapeHtml(code)}</b><em>${escapeHtml(name)}</em></span>`,
+    iconSize: [190, 30],
+    iconAnchor: [18, 30]
+  });
+}
+
+function entranceIcon(type: string) {
+  return L.divIcon({
+    className: "entrance-marker",
+    html: `<span title="${escapeHtml(type)} entrance"></span>`,
+    iconSize: [14, 14],
+    iconAnchor: [7, 7]
   });
 }
 
@@ -70,7 +92,8 @@ export default function IncidentMap({
   respondStatus,
   onSelectIncident,
   onSelectReport,
-  onRespond
+  onRespond,
+  workspace
 }: IncidentMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -80,9 +103,9 @@ export default function IncidentMap({
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
     const map = L.map(containerRef.current, {
-      center: [30, -40],
-      zoom: 3,
-      minZoom: 2,
+      center: workspace?.map.center ?? [30, -40],
+      zoom: workspace?.map.zoom ?? 3,
+      minZoom: workspace?.map.minZoom ?? 2,
       worldCopyJump: true,
       zoomControl: false
     });
@@ -95,7 +118,26 @@ export default function IncidentMap({
       mapRef.current = null;
       overlayRef.current = null;
     };
-  }, []);
+  }, [workspace?.map.center, workspace?.map.minZoom, workspace?.map.zoom]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || workspace?.id !== UW_WORKSPACE_ID) return;
+    const Control = L.Control.extend({
+      options: { position: "topright" },
+      onAdd: () => {
+        const button = L.DomUtil.create("button", "return-campus-control");
+        button.type = "button";
+        button.textContent = "Return to campus";
+        L.DomEvent.disableClickPropagation(button);
+        L.DomEvent.on(button, "click", () => map.flyTo(workspace.map.center, workspace.map.zoom, { duration: prefersReducedMotion() ? 0 : 0.65 }));
+        return button;
+      }
+    });
+    const control = new Control();
+    control.addTo(map);
+    return () => { control.remove(); };
+  }, [workspace]);
 
   // Rebuild markers whenever data or layer visibility changes; volumes stay well
   // under a few hundred markers, so a full rebuild is simpler than diffing.
@@ -145,6 +187,35 @@ export default function IncidentMap({
       overlay.addLayer(marker);
     }
 
+    if (workspace?.id === UW_WORKSPACE_ID) {
+      const selectedIncident = incidents.find(item => item.id === selectedId);
+      const selectedFacilityId = selectedIncident?.locationDetails?.facilityId;
+      if (layers.facilities || selectedFacilityId) {
+        for (const facility of uwFacilities) {
+          if (!layers.facilities && facility.id !== selectedFacilityId) continue;
+          const marker = L.marker([facility.lat, facility.lon], {
+            icon: facilityIcon(facility.name, facility.code, facility.id === selectedFacilityId),
+            interactive: false
+          });
+          overlay.addLayer(marker);
+        }
+      }
+      if (layers.entrances || selectedFacilityId) {
+        for (const facility of uwFacilities) {
+          if (!layers.entrances && facility.id !== selectedFacilityId) continue;
+          for (const entrance of facility.entrances) {
+            const marker = L.marker([entrance.lat, entrance.lon], {
+              icon: entranceIcon(entrance.type),
+              keyboard: false,
+              interactive: false
+            });
+            marker.bindTooltip(`${facility.name} · ${entrance.name}<br>${entrance.road}`, { direction: "top", opacity: 0.92 });
+            overlay.addLayer(marker);
+          }
+        }
+      }
+    }
+
     const highlightedReport = reports.find(item => item.id === highlightedReportId);
     const highlightedIncident = incidents.find(item => item.id === selectedId);
     if (highlightedReport && highlightedIncident) {
@@ -170,7 +241,7 @@ export default function IncidentMap({
       }
       const isSelected = incident.id === selectedId;
       const marker = L.marker([incident.lat, incident.lon], {
-        icon: incidentIcon(incident, isSelected, layers.labels || isSelected, isSelected ? respondStatus : undefined),
+        icon: incidentIcon(incident, isSelected, layers.labels || isSelected, isSelected ? respondStatus : undefined, workspace?.id === UW_WORKSPACE_ID),
         keyboard: true,
         alt: `Incident ${incident.id}: ${incident.title}`
       });
@@ -188,7 +259,7 @@ export default function IncidentMap({
       }
       overlay.addLayer(marker);
     }
-  }, [reports, incidents, selectedId, highlightedReportId, highlightedSubmission, layers, respondStatus, onSelectIncident, onSelectReport, onRespond]);
+  }, [reports, incidents, selectedId, highlightedReportId, highlightedSubmission, layers, respondStatus, onSelectIncident, onSelectReport, onRespond, workspace?.id]);
 
   // Fly to an incident when the selection changes (queue click, search hit, feed jump).
   useEffect(() => {
@@ -197,10 +268,10 @@ export default function IncidentMap({
     const incident = incidents.find(i => i.id === selectedId);
     if (!incident) return;
     flownRef.current = selectedId;
-    const zoom = Math.max(map.getZoom(), 6);
+    const zoom = Math.max(map.getZoom(), workspace?.id === UW_WORKSPACE_ID ? 17 : 6);
     if (prefersReducedMotion()) map.setView([incident.lat, incident.lon], zoom);
     else map.flyTo([incident.lat, incident.lon], zoom, { duration: 0.8 });
-  }, [selectedId, incidents]);
+  }, [selectedId, incidents, workspace?.id]);
 
   // A proposed fusion match needs both points in view, not just the incident.
   useEffect(() => {

@@ -10,7 +10,7 @@ export async function POST(_: Request, { params }: { params: Promise<{ id: strin
   try {
     const operator = await requireOperator();
     const { id } = await params;
-    await mutateState(state => {
+    await mutateState(operator.workspace.id, state => {
       const item = state.submissions.find(submission => submission.id === id);
       if (!item) throw new Error("Submission not found");
       item.status = "RECEIVED";
@@ -21,7 +21,7 @@ export async function POST(_: Request, { params }: { params: Promise<{ id: strin
         eventType: "PUBLIC_REPORT_RETRY", detail: "Operator requested processing retry"
       });
     });
-    after(() => processSubmission(id));
+    after(() => processSubmission(id, operator.workspace.id));
     return NextResponse.json({ ok: true, status: "RECEIVED" }, { status: 202 });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Retry failed";

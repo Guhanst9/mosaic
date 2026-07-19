@@ -8,6 +8,14 @@ import { ingest } from "./engine";
 import { readMedia } from "./media-storage";
 import { mutateState, readState } from "./store";
 import { transcribeAudioBytes } from "./transcription";
+import { searchCampusFacility } from "./search";
+import {
+  DEFAULT_WORKSPACE_ID,
+  UW_WORKSPACE_ID,
+  isOnUwCampus,
+  locationDetailsForUwFacility,
+  resolveLocationDetails
+} from "../workspaces";
 
 const aiSchema = z.object({
   incidentType: z.enum(incidentTypes),
@@ -47,19 +55,32 @@ async function waitForGeocoder() {
   lastGeocodeAt = Date.now();
 }
 
-export async function geocodeLocation(query: string) {
-  const key = query.trim().toLowerCase();
-  if (!key) return null;
+export async function geocodeLocation(query: string, options: { uwOnly?: boolean } = {}) {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) return null;
+  const key = `${options.uwOnly ? "uw" : "global"}:${normalized}`;
   if (geocodeCache.has(key)) return geocodeCache.get(key) ?? null;
   await waitForGeocoder();
   const base = process.env.GEOCODER_BASE_URL || "https://nominatim.openstreetmap.org";
-  const response = await fetch(`${base}/search?format=jsonv2&limit=1&q=${encodeURIComponent(query)}`, {
+  const params = new URLSearchParams({
+    format: "jsonv2",
+    limit: options.uwOnly ? "5" : "1",
+    q: options.uwOnly ? `${query}, University of Washington, Seattle` : query
+  });
+  if (options.uwOnly) {
+    params.set("bounded", "1");
+    params.set("viewbox", "-122.3145,47.661,-122.299,47.646");
+  }
+  const response = await fetch(`${base}/search?${params.toString()}`, {
     headers: geocoderHeaders(),
     signal: AbortSignal.timeout(8000)
   });
   if (!response.ok) throw new Error(`Geocoder responded ${response.status}`);
   const rows = await response.json() as Array<{ lat: string; lon: string; display_name: string }>;
-  const result = rows[0] ? { lat: Number(rows[0].lat), lon: Number(rows[0].lon), label: rows[0].display_name } : null;
+  const row = options.uwOnly
+    ? rows.find(item => isOnUwCampus(Number(item.lat), Number(item.lon)))
+    : rows[0];
+  const result = row ? { lat: Number(row.lat), lon: Number(row.lon), label: row.display_name } : null;
   geocodeCache.set(key, result);
   return result;
 }
@@ -114,7 +135,7 @@ function fallbackExtraction(submission: IntakeSubmission, transcript: string): E
   const victims: [number, number] | undefined = victimMatch
     ? [Number(victimMatch[1]), Number(victimMatch[2])]
     : singleVictim ? [Number(singleVictim[1]), Number(singleVictim[1])] : undefined;
-  return {
+  const extraction: ExtractedEmergency = {
     incidentType: inferType(combined),
     sourceLanguage: "Unknown",
     translatedText: combined,
@@ -126,6 +147,15 @@ function fallbackExtraction(submission: IntakeSubmission, transcript: string): E
     accessProblems: [],
     extractionNotes: ["Local fallback extraction used because OpenAI was not configured"]
   };
+  extraction.locationDetails = resolveLocationDetails({
+    workspaceId: submission.workspaceId,
+    text: combined,
+    locationText: extraction.location,
+    lat: submission.lat,
+    lon: submission.lon,
+    accessProblems: extraction.accessProblems
+  });
+  return extraction;
 }
 
 async function transcribeAudio(media: SubmissionMedia | undefined) {
@@ -178,7 +208,7 @@ async function extractEmergency(submission: IntakeSubmission, transcript: string
   const victims = parsed.victimMin !== null && parsed.victimMax !== null
     ? [Math.min(parsed.victimMin, parsed.victimMax), Math.max(parsed.victimMin, parsed.victimMax)] as [number, number]
     : undefined;
-  return {
+  const extraction: ExtractedEmergency = {
     incidentType: parsed.incidentType,
     sourceLanguage: parsed.sourceLanguage,
     translatedText: parsed.translatedText,
@@ -191,6 +221,15 @@ async function extractEmergency(submission: IntakeSubmission, transcript: string
     accessProblems: parsed.accessProblems,
     extractionNotes: parsed.extractionNotes
   } satisfies ExtractedEmergency;
+  extraction.locationDetails = resolveLocationDetails({
+    workspaceId: submission.workspaceId,
+    text: [submission.rawText, transcript, parsed.summary, parsed.location, parsed.landmark].filter(Boolean).join(" "),
+    locationText: submission.locationText || parsed.location,
+    lat: submission.lat,
+    lon: submission.lon,
+    accessProblems: parsed.accessProblems
+  });
+  return extraction;
 }
 
 /**
@@ -254,23 +293,28 @@ function makeReport(submission: IntakeSubmission): Report {
     hazards: extraction.hazards,
     accessProblems: extraction.accessProblems,
     extractionNotes: extraction.extractionNotes,
+    locationDetails: extraction.locationDetails || submission.locationDetails,
     mediaUrl: displayMedia ? `/api/intake-media?submission=${encodeURIComponent(submission.id)}&slot=${displayMedia.slot}` : undefined,
     mediaType: displayMedia?.contentType
   };
 }
 
 export function canAutoFuse(submission: IntakeSubmission) {
+  const blockingLocationWarning = submission.locationDetails?.warnings.some(item =>
+    /could not be resolved|multiple buildings|conflict|outside/i.test(item)
+  );
   return Boolean(
     submission.extraction &&
     submission.extraction.incidentType !== "OTHER" &&
     submission.extraction.summary.trim().length >= 8 &&
     Number.isFinite(submission.lat) &&
-    Number.isFinite(submission.lon)
+    Number.isFinite(submission.lon) &&
+    !blockingLocationWarning
   );
 }
 
-export async function promoteSubmission(id: string, actor = "MOSAIC") {
-  return mutateState(state => {
+export async function promoteSubmission(id: string, actor = "MOSAIC", workspaceId = DEFAULT_WORKSPACE_ID) {
+  return mutateState(workspaceId, state => {
     const submission = state.submissions.find(item => item.id === id);
     if (!submission || !submission.extraction) throw new Error("Submission is not ready for fusion");
     if (!Number.isFinite(submission.lat) || !Number.isFinite(submission.lon)) throw new Error("Resolve the location before fusion");
@@ -288,8 +332,8 @@ export async function promoteSubmission(id: string, actor = "MOSAIC") {
   });
 }
 
-export async function processSubmission(id: string) {
-  await mutateState(state => {
+export async function processSubmission(id: string, workspaceId = DEFAULT_WORKSPACE_ID) {
+  await mutateState(workspaceId, state => {
     const submission = state.submissions.find(item => item.id === id);
     if (!submission) throw new Error("Submission not found");
     submission.status = "PROCESSING";
@@ -298,7 +342,7 @@ export async function processSubmission(id: string) {
   });
 
   try {
-    const state = await readState();
+    const state = await readState(workspaceId);
     const submission = state.submissions.find(item => item.id === id);
     if (!submission) throw new Error("Submission not found");
     const transcript = submission.transcript || await transcribeAudio(
@@ -308,16 +352,48 @@ export async function processSubmission(id: string) {
     let lat = submission.lat;
     let lon = submission.lon;
     let locationSource = submission.locationSource;
-    if ((!Number.isFinite(lat) || !Number.isFinite(lon)) && (extraction.location || submission.locationText)) {
+    const isUwWorkspace = workspaceId === UW_WORKSPACE_ID;
+    let directoryLocation = extraction.locationDetails || submission.locationDetails;
+    if (isUwWorkspace && !directoryLocation?.facilityId) {
+      const query = [
+        submission.locationText,
+        submission.rawText,
+        transcript,
+        extraction.location,
+        extraction.landmark,
+        extraction.summary
+      ].filter(Boolean).join(" ");
+      const facility = await searchCampusFacility(query, workspaceId);
+      if (facility) {
+        directoryLocation = locationDetailsForUwFacility(facility, {
+          rawText: query,
+          matchedAlias: "Typesense facility search",
+          lat: submission.lat,
+          lon: submission.lon,
+          accessProblems: extraction.accessProblems,
+          previous: submission.locationDetails
+        });
+        extraction.locationDetails = directoryLocation;
+      }
+    }
+    if (directoryLocation?.lat !== undefined && directoryLocation.lon !== undefined) {
+      lat = directoryLocation.lat;
+      lon = directoryLocation.lon;
+      locationSource = "OPERATOR";
+      extraction.location = directoryLocation.facilityName || extraction.location;
+      extraction.landmark = directoryLocation.facilityName || extraction.landmark;
+    } else if ((!Number.isFinite(lat) || !Number.isFinite(lon)) && (extraction.location || submission.locationText)) {
       try {
-        const resolved = await geocodeLocation(extraction.location || submission.locationText || "");
+        const resolved = await geocodeLocation(extraction.location || submission.locationText || "", { uwOnly: isUwWorkspace });
         if (resolved) {
           lat = resolved.lat;
           lon = resolved.lon;
           locationSource = "GEOCODED";
           if (!extraction.location) extraction.location = resolved.label;
         } else {
-          extraction.extractionNotes.push("Typed location could not be resolved automatically; operator coordinates are required");
+          extraction.extractionNotes.push(isUwWorkspace
+            ? "Typed location could not be resolved inside the UW Seattle workspace; operator coordinates are required"
+            : "Typed location could not be resolved automatically; operator coordinates are required");
         }
       } catch (error) {
         extraction.extractionNotes.push(
@@ -325,11 +401,18 @@ export async function processSubmission(id: string) {
         );
       }
     }
+    if (isUwWorkspace && Number.isFinite(lat) && Number.isFinite(lon) && !isOnUwCampus(lat, lon)) {
+      lat = undefined;
+      lon = undefined;
+      locationSource = undefined;
+      extraction.extractionNotes.push("Off-campus coordinates were rejected for the UW Seattle workspace");
+    }
 
-    const ready = await mutateState(next => {
+    const ready = await mutateState(workspaceId, next => {
       const current = next.submissions.find(item => item.id === id)!;
       current.transcript = transcript || undefined;
       current.extraction = extraction;
+      current.locationDetails = extraction.locationDetails || current.locationDetails;
       current.lat = lat;
       current.lon = lon;
       current.locationSource = locationSource;
@@ -337,9 +420,9 @@ export async function processSubmission(id: string) {
       current.updatedAt = new Date().toISOString();
       return canAutoFuse(current);
     });
-    if (ready) await promoteSubmission(id);
+    if (ready) await promoteSubmission(id, "MOSAIC", workspaceId);
   } catch (error) {
-    await mutateState(state => {
+    await mutateState(workspaceId, state => {
       const submission = state.submissions.find(item => item.id === id);
       if (!submission) return;
       submission.status = "FAILED";

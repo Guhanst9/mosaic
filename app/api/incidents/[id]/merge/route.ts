@@ -9,7 +9,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const { id } = await params;
     const body = await request.json();
     return NextResponse.json(
-      await mutateState(state => mergeIncidents(state, id, body.sourceId, operator.email))
+      await mutateState(operator.workspace.id, state => mergeIncidents(state, id, body.sourceId, operator.email))
     );
   } catch (error) {
     return NextResponse.json(

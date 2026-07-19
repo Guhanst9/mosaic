@@ -20,6 +20,32 @@ export type IncidentType =
   | "RESCUE"
   | "OTHER";
 
+export type LocationPrecision = "ROOM" | "FLOOR" | "BUILDING" | "ENTRANCE" | "ADDRESS" | "COORDINATES" | "UNKNOWN";
+
+export interface LocationDetails {
+  workspaceId?: string;
+  campusId?: string;
+  facilityId?: string;
+  facilityName?: string;
+  facilityCode?: string;
+  floor?: string;
+  room?: string;
+  entranceId?: string;
+  entranceName?: string;
+  rawText?: string;
+  matchedAlias?: string;
+  displayAddress?: string;
+  lat?: number;
+  lon?: number;
+  resolutionSource?: "DIRECTORY" | "DEVICE" | "GEOCODER" | "OPERATOR" | "FALLBACK";
+  precision: LocationPrecision;
+  warnings: string[];
+  accessProblems: string[];
+  approachRoad?: string;
+  approachNote?: string;
+  accessibilityNote?: string;
+}
+
 export interface Report {
   id: string;
   /** ISO timestamp of the underlying event or submission */
@@ -54,6 +80,7 @@ export interface Report {
   hazards?: string[];
   accessProblems?: string[];
   extractionNotes?: string[];
+  locationDetails?: LocationDetails;
 }
 
 export interface Incident {
@@ -73,4 +100,5 @@ export interface Incident {
   color: string;
   resolvedAt?: string;
   resolvedBy?: string;
+  locationDetails?: LocationDetails;
 }

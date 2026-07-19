@@ -1,7 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { hasSupabaseAuth } from "./supabase";
+import { getSupabaseAdmin, hasSupabaseAuth } from "./supabase";
+import { DEFAULT_WORKSPACE_ID, UW_WORKSPACE_ID, workspaceConfig } from "../workspaces";
 
 export const ADMIN_ROLE = "admin";
 
@@ -31,6 +32,24 @@ async function getSessionUser() {
   return user;
 }
 
+async function workspaceIdForOperator(userId: string, email: string) {
+  const admin = getSupabaseAdmin();
+  if (admin) {
+    try {
+      const { data } = await admin
+        .from("workspace_memberships")
+        .select("workspace_id")
+        .or(`user_id.eq.${userId},email.eq.${email}`)
+        .limit(1)
+        .maybeSingle();
+      if (data?.workspace_id) return data.workspace_id as string;
+    } catch {
+      // Migration may not be applied locally yet; use the demo-account fallback below.
+    }
+  }
+  return email.toLowerCase() === "admin-uw@mosaic.test" ? UW_WORKSPACE_ID : DEFAULT_WORKSPACE_ID;
+}
+
 /**
  * Command-center access requires an administrator account: a Supabase user whose
  * app_metadata.mosaic_role is "admin". app_metadata can only be set with the
@@ -38,7 +57,7 @@ async function getSessionUser() {
  */
 export async function getOperator() {
   if (devBypassAllowed()) {
-    return { id: "local-operator", email: "local@mosaic.test" };
+    return { id: "local-operator", email: "local@mosaic.test", workspace: workspaceConfig(DEFAULT_WORKSPACE_ID) };
   }
   if (!hasSupabaseAuth()) {
     return null;
@@ -46,7 +65,9 @@ export async function getOperator() {
 
   const user = await getSessionUser();
   if (!user || user.app_metadata?.mosaic_role !== ADMIN_ROLE) return null;
-  return { id: user.id, email: user.email ?? "operator" };
+  const email = user.email ?? "operator";
+  const workspaceId = await workspaceIdForOperator(user.id, email);
+  return { id: user.id, email, workspace: workspaceConfig(workspaceId) };
 }
 
 export async function requireOperator() {

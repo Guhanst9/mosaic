@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 interface StatusResult {
   submissionId: string;
+  workspaceId?: string;
   channel: string;
   status: string;
   statusCopy: string;
@@ -26,6 +27,7 @@ const dateFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "nume
 
 export function PublicStatusForm() {
   const [id, setId] = useState("");
+  const [workspace, setWorkspace] = useState("");
   const [status, setStatus] = useState<StatusResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -34,7 +36,9 @@ export function PublicStatusForm() {
   const [updateNotice, setUpdateNotice] = useState("");
 
   useEffect(() => {
-    const fromUrl = new URLSearchParams(window.location.search).get("id");
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = params.get("id");
+    setWorkspace(params.get("workspace") || "");
     if (fromUrl) {
       setId(fromUrl);
       void lookup(fromUrl);
@@ -53,6 +57,7 @@ export function PublicStatusForm() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Report not found");
       setStatus(data);
+      if (data.workspaceId === "uw-seattle") setWorkspace("uw-seattle");
     } catch (problem) {
       setStatus(null);
       setError(problem instanceof Error ? problem.message : "Report not found");
@@ -85,10 +90,10 @@ export function PublicStatusForm() {
   }
 
   return (
-    <main className="report-shell">
+    <main className={["report-shell", workspace === "uw-seattle" && "report-shell-uw"].filter(Boolean).join(" ")}>
       <header className="report-topbar">
-        <Link href="/report"><ArrowLeft /> Report</Link>
-        <span>Check report status</span>
+        <Link href={workspace === "uw-seattle" ? "/report/uw" : "/report"}><ArrowLeft /> Report</Link>
+        <span>{workspace === "uw-seattle" ? "UW Seattle report check" : "Check report status"}</span>
       </header>
       <section className="report-card">
         <div className="report-heading">

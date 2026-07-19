@@ -6,6 +6,7 @@ import type { Report } from "@/lib/types";
 import { mutateState } from "@/lib/server/store";
 import { ingest } from "@/lib/server/engine";
 import { requireOperator } from "@/lib/server/auth";
+import { resolveLocationDetails } from "@/lib/workspaces";
 
 export const runtime = "nodejs";
 
@@ -22,7 +23,7 @@ const allowed = new Set([
 
 export async function POST(request: NextRequest) {
   try {
-    await requireOperator();
+    const operator = await requireOperator();
     const form = await request.formData();
     const file = form.get("file");
     if (!(file instanceof File)) {
@@ -56,6 +57,13 @@ export async function POST(request: NextRequest) {
     await fs.writeFile(path.join(uploadDir, stored), Buffer.from(await file.arrayBuffer()));
 
     const reportedAt = new Date().toISOString();
+    const locationDetails = resolveLocationDetails({
+      workspaceId: operator.workspace.id,
+      text: [parsed.text, parsed.location, parsed.landmark].filter(Boolean).join(" "),
+      locationText: parsed.location,
+      lat: parsed.lat,
+      lon: parsed.lon
+    });
     const report: Report = {
       id: `R-OP-${Date.now().toString(36).toUpperCase()}`,
       reportedAt,
@@ -70,18 +78,19 @@ export async function POST(request: NextRequest) {
       translated: parsed.translation || parsed.text,
       type: parsed.type,
       incidentId: "",
-      location: parsed.location,
-      landmark: parsed.landmark || parsed.location,
+      location: locationDetails?.facilityName || parsed.location,
+      landmark: locationDetails?.facilityName || parsed.landmark || parsed.location,
       victims: parsed.victims,
       lat: parsed.lat,
-      lon: parsed.lon,
+      lon: locationDetails?.lon ?? parsed.lon,
       confidence: 0,
       contribution: `Operator-submitted ${file.type} evidence.`,
       status: "unverified",
       mediaUrl: `/api/media/${encodeURIComponent(stored)}`,
-      mediaType: file.type
+      mediaType: file.type,
+      locationDetails
     };
-    return NextResponse.json(await mutateState(state => ingest(state, report)), { status: 201 });
+    return NextResponse.json(await mutateState(operator.workspace.id, state => ingest(state, report)), { status: 201 });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Invalid upload" },

@@ -11,7 +11,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { calculateIncidentFormationSummary, type IncidentFormationSummary } from "@/lib/incident-formation";
-import type { AuditEvent, IntakeSubmission, RuntimeActionCard, RuntimeState } from "@/lib/server-types";
+import type { AuditEvent, IntakeSubmission, RuntimeActionCard, RuntimeState, WorkspaceConfig } from "@/lib/server-types";
 import type { Incident, IncidentType, Report } from "@/lib/types";
 import { createBrowserSupabase, hasBrowserSupabase } from "@/lib/supabase-browser";
 import { useModalA11y } from "@/lib/use-modal-a11y";
@@ -103,7 +103,7 @@ const tourSteps: DashboardTourStep[] = [
   {
     id: "rail", target: "rail-ops", view: "ops", placement: "right",
     title: "Navigation rail",
-    body: "Switch between Operations, Evidence, Resources, Playbooks, and Audit from here. Operations — the live map and incident workspace — is where most of a shift happens."
+    body: "Switch between Operations, Evidence, Resources, Playbooks, and Audit from here. Operations is the live map and incident workspace where most of a shift happens."
   },
   {
     id: "new-report", target: "new-report", view: "ops", placement: "bottom",
@@ -113,17 +113,12 @@ const tourSteps: DashboardTourStep[] = [
   {
     id: "map", target: "map", view: "ops", placement: "right",
     title: "The live operational picture",
-    body: "Every report and incident plots on the map. Marker color shows status — raw report, developing incident, or confirmed incident — see the key in the bottom-left corner."
+    body: "Every report and incident appears on the map. Marker color shows whether it is a raw report, developing incident, or confirmed incident. The key is in the bottom-left corner."
   },
   {
     id: "map-search", target: "map-search", view: "ops", placement: "bottom",
     title: "Find anything fast",
     body: "Search incidents, reports, and place names. Picking a result jumps the map straight to that record."
-  },
-  {
-    id: "map-layers", target: "map-layers", view: "ops", placement: "bottom",
-    title: "Layer controls",
-    body: "Toggle individual report markers, incident labels, and uncertainty radius circles without leaving the map."
   },
   {
     id: "queue-public", target: "queue-public", view: "ops", placement: "right",
@@ -133,7 +128,7 @@ const tourSteps: DashboardTourStep[] = [
   {
     id: "queue-review", target: "queue-review", view: "ops", placement: "right",
     title: "Needs review",
-    body: "Reports MOSAIC couldn't confidently place — a missing location, an ambiguous match — wait here for an operator decision. Nothing joins an incident automatically without a clear match."
+    body: "Reports MOSAIC could not place confidently wait here for an operator decision. Common reasons are a missing location or an ambiguous match. Nothing joins an incident automatically without a clear match."
   },
   {
     id: "queue-incidents", target: "queue-incidents", view: "ops", placement: "right",
@@ -143,12 +138,12 @@ const tourSteps: DashboardTourStep[] = [
   {
     id: "detail-panel", target: "detail-panel", view: "ops", placement: "left",
     title: "The incident case file",
-    body: "Evidence timeline, the generated response plan, and a full audit trail live in three tabs here, plus priority and resolve controls — always with the reasoning behind each decision, not just a score."
+    body: "The evidence timeline, response plan, and audit trail live here with priority and resolve controls. Operators can see the reasoning behind each decision, not just a score."
   },
   {
     id: "rail-evidence", target: "rail-evidence", view: "evidence", placement: "right",
     title: "Evidence ledger",
-    body: "Every ingested report across every incident, searchable and filterable by fusion decision — useful for auditing what the system saw, not only what it decided."
+    body: "Every ingested report across every incident is searchable and filterable by fusion decision. This helps operators audit what the system saw, not only what it decided."
   },
   {
     id: "rail-resources", target: "rail-resources", view: "resources", placement: "right",
@@ -158,7 +153,7 @@ const tourSteps: DashboardTourStep[] = [
   {
     id: "rail-playbooks", target: "rail-playbooks", view: "playbooks", placement: "right",
     title: "Playbooks",
-    body: "The authored, deterministic rules behind every recommendation — no model improvisation. Check off steps as your team works a live incident."
+    body: "These are the authored rules behind every recommendation. Resource quantities come from fixed rules, not model improvisation."
   },
   {
     id: "rail-audit", target: "rail-audit", view: "audit", placement: "right",
@@ -233,7 +228,8 @@ function incidentOpenedAt(incidentId: string, reports: Report[]) {
   return timestamps.length ? Math.min(...timestamps) : undefined;
 }
 
-export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string }) {
+export function OperationsDashboard({ operatorEmail, workspace }: { operatorEmail?: string; workspace?: WorkspaceConfig }) {
+  const workspaceId = workspace?.id || "default";
   const [state, setState] = useState<RuntimeState>(emptyState);
   const [loaded, setLoaded] = useState(false);
   const [selected, setSelected] = useState("");
@@ -243,7 +239,7 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
   // External feed incidents (USGS/EONET/NWS) are the bulk of live data. Always
   // start with the complete operational picture; a stale persisted filter made
   // markers flash on first paint and then disappear after hydration.
-  const [showExternal, setShowExternal] = useState(true);
+  const [showExternal, setShowExternal] = useState(workspace?.externalFeedsDefault ?? true);
   const [busy, setBusy] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncSummary, setSyncSummary] = useState("");
@@ -251,7 +247,7 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
   const [tab, setTab] = useState<Tab>("evidence");
   const [view, setView] = useState<View>("ops");
   const [splitIds, setSplitIds] = useState<string[]>([]);
-  const [layers, setLayers] = useState<MapLayers>({ reports: false, labels: false, radius: false });
+  const [layers] = useState<MapLayers>({ reports: false, labels: false, radius: false, facilities: workspaceId === "uw-seattle", entrances: false });
   const [highlightedSubmissionId, setHighlightedSubmissionId] = useState("");
   const [feedTab, setFeedTab] = useState<FeedTab>("public");
   const [statusFilter, setStatusFilter] = useState<"ACTIVE" | "RESOLVED" | "ALL">("ACTIVE");
@@ -265,9 +261,7 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
   const syncingRef = useRef(false);
   const mainFrameRef = useRef<HTMLElement>(null);
   const [feedWidth, setFeedWidth] = useState(380);
-  // The evidence/response/activity tabs are the densest part of the screen and were
-  // the first thing to need scrolling — give them more of the default vertical split.
-  const [detailHeight, setDetailHeight] = useState(430);
+  const [detailHeight, setDetailHeight] = useState(280);
 
   const dashboardLayout = {
     "--feed-width": `${feedWidth}px`,
@@ -368,12 +362,12 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
     const timer = setInterval(refresh, 2000);
     if (!hasBrowserSupabase()) return () => clearInterval(timer);
     const client = createBrowserSupabase()!;
-    const channel = client.channel("mosaic-operator-state")
-      .on("postgres_changes", { event: "*", schema: "public", table: "runtime_state" }, refresh)
-      .on("postgres_changes", { event: "*", schema: "public", table: "intake_submissions" }, refresh)
+    const channel = client.channel(`mosaic-operator-state-${workspaceId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "runtime_state", filter: `id=eq.${workspaceId}` }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "intake_submissions", filter: `workspace_id=eq.${workspaceId}` }, refresh)
       .subscribe();
     return () => { clearInterval(timer); void client.removeChannel(channel); };
-  }, [refresh]);
+  }, [refresh, workspaceId]);
 
   useEffect(() => {
     if (localStorage.getItem(TOUR_SEEN_KEY)) return;
@@ -452,11 +446,15 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
   const incident = state.incidents.find(i => i.id === selected);
   const evidence = state.reports.filter(r => r.incidentId === selected);
   const card = state.actionCards.find(c => c.incidentId === selected);
+  const cardHasLiveShortage = Boolean(card?.resources.some(request => {
+    const resource = state.resources.find(item => item.type === request.type);
+    return Math.max(0, resource?.available ?? 0) < request.quantity;
+  }));
   const respondStatus = !card
     ? "empty"
     : card.approvalStatus === "APPROVED"
       ? "approved"
-      : card.resources.some(r => !r.feasible)
+      : cardHasLiveShortage
         ? "shortage"
         : "ready";
   const formation = useMemo(
@@ -600,12 +598,13 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
     <main className={[
       "real-ops",
       view !== "ops" && "no-dock",
-      railCollapsed && "rail-collapsed"
+      railCollapsed && "rail-collapsed",
+      workspace?.cssClass
     ].filter(Boolean).join(" ")}>
       <aside className={railCollapsed ? "real-rail collapsed" : "real-rail"}>
         <Link href="/" className="rail-brand" title="MOSAIC home">
           <span className="real-logo"><i /><i /><i /><i /></span>
-          <span><b>MOSAIC</b><small>Command center</small></span>
+          <span><b>MOSAIC</b><small>{workspace?.shortName || "Command center"}</small></span>
         </Link>
         <nav>
           {railItems.map(([id, label, Icon]) => (
@@ -634,7 +633,7 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
         <header className="real-header">
           <div>
             <Link href="/" aria-label="Back to landing page"><ArrowLeft size={14} /></Link>
-            <span><b>Command center</b><small>Live incident operations</small></span>
+            <span><b>{workspace?.name || "Command center"}</b><small>Live incident operations</small></span>
           </div>
           <div className="header-actions">
             <button className="tour-trigger" onClick={startTour}><GraduationCap size={16} /> Tutorial</button>
@@ -656,6 +655,7 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
             <div className="operational-grid">
               <section className="real-map" data-tour="map">
                 <IncidentMap
+                  workspace={workspace}
                   reports={visibleReports}
                   incidents={visibleIncidents}
                   selectedId={selected}
@@ -679,7 +679,6 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
                       else if (state.submissions.some(s => s.id === entityId)) setReviewId(entityId);
                     }}
                   />
-                  <LayersMenu layers={layers} onChange={setLayers} />
                 </div>
                 <div className="map-key">
                   <span><i className="raw" />Report</span>
@@ -851,8 +850,11 @@ export function OperationsDashboard({ operatorEmail }: { operatorEmail?: string 
                     <div className="detail-place">
                       <MapPin />
                       <span>
-                        <b>{incident.location}</b>
-                        <small>{incident.lat.toFixed(3)}°, {incident.lon.toFixed(3)}° · ±{Math.round(incident.uncertainty / 1000)} km</small>
+                        <b>{incident.locationDetails?.facilityName || incident.location}</b>
+                        <small>
+                          {[incident.locationDetails?.floor && `Floor ${incident.locationDetails.floor}`, incident.locationDetails?.room && `Room ${incident.locationDetails.room}`].filter(Boolean).join(" · ") ||
+                            `${incident.lat.toFixed(3)}°, ${incident.lon.toFixed(3)}° · ±${Math.round(incident.uncertainty / 1000)} km`}
+                        </small>
                       </span>
                     </div>
                     <NearbyPanel incident={incident} onIncident={focusIncident} onReport={focusReport} />
@@ -1313,12 +1315,16 @@ function NearbyPanel({
   );
 }
 
-function LayersMenu({ layers, onChange }: { layers: MapLayers; onChange: (l: MapLayers) => void }) {
+function LayersMenu({ layers, onChange, workspace }: { layers: MapLayers; onChange: (l: MapLayers) => void; workspace?: WorkspaceConfig }) {
   const [open, setOpen] = useState(false);
   const options: Array<[keyof MapLayers, string]> = [
     ["reports", "Report markers"],
     ["labels", "Incident labels"],
-    ["radius", "Uncertainty radius"]
+    ["radius", "Uncertainty radius"],
+    ...(workspace?.directoryEnabled ? [
+      ["facilities", "Campus facilities"],
+      ["entrances", "Entrances"]
+    ] as Array<[keyof MapLayers, string]> : [])
   ];
   return (
     <div className="layers-menu" data-tour="map-layers">
@@ -1336,6 +1342,22 @@ function LayersMenu({ layers, onChange }: { layers: MapLayers; onChange: (l: Map
         </div>
       )}
     </div>
+  );
+}
+
+function LocationDetailsCard({ details, title = "Location details" }: { details?: Incident["locationDetails"]; title?: string }) {
+  if (!details) return null;
+  const primary = [details.facilityName, details.floor && `Floor ${details.floor}`, details.room && `Room ${details.room}`].filter(Boolean).join(" · ");
+  return (
+    <section className="location-details-card">
+      <small>{title}</small>
+      <p><MapPin />{primary || details.rawText || "Location unresolved"}</p>
+      {details.entranceName && <p><ChevronRight />{details.entranceName}{details.approachRoad ? ` · ${details.approachRoad}` : ""}</p>}
+      {details.approachNote && <p><ShieldCheck />{details.approachNote}</p>}
+      {details.accessProblems?.map(item => <p className="missing" key={item}><AlertTriangle />{item}</p>)}
+      {details.warnings?.map(item => <p className="missing" key={item}><AlertTriangle />{item}</p>)}
+      <em>{details.precision.toLowerCase()} · {details.resolutionSource?.toLowerCase() || "unknown"}</em>
+    </section>
   );
 }
 
@@ -1418,6 +1440,7 @@ function EvidenceWorkspace({
             <img src={current.mediaUrl} alt="Uploaded evidence" width={480} height={90} />
           )}
           {current.mediaUrl && current.mediaType?.startsWith("audio") && <audio src={current.mediaUrl} controls />}
+          <LocationDetailsCard details={current.locationDetails} />
           {importedFeedKinds.has(current.kind) ? (
             <section className="normalized">
               <small>Event{current.source ? ` · ${current.source}` : ""}</small>
@@ -1460,6 +1483,11 @@ function ResponsePlanModal({
 }) {
   const dialogRef = useModalA11y<HTMLElement>(true, onClose);
   const Icon = typeIcons[incident.type];
+  const resourceAvailability = useMemo(() => new Map(resources.map(resource => [
+    resource.type,
+    Math.max(0, resource.available)
+  ])), [resources]);
+  const hasLiveShortage = Boolean(card?.resources.some(request => (resourceAvailability.get(request.type) ?? 0) < request.quantity));
   return (
     <div className="intake-backdrop" onMouseDown={event => event.target === event.currentTarget && onClose()}>
       <section ref={dialogRef} tabIndex={-1} className="response-modal" role="dialog" aria-modal="true" aria-label={`Response plan for ${incident.id}`}>
@@ -1492,19 +1520,22 @@ function ResponsePlanModal({
                     <div key={r.type}>
                       <b>{r.type.replaceAll("_", " ")}</b>
                       <span>{r.quantity}</span>
-                      <span>{resources.find(x => x.type === r.type)?.available ?? 0}</span>
-                      <em className={r.feasible ? "ok" : "bad"}>{r.feasible ? "Ready" : "Shortage"}</em>
+                      <span>{resourceAvailability.get(r.type) ?? 0}</span>
+                      <em className={(resourceAvailability.get(r.type) ?? 0) >= r.quantity ? "ok" : "bad"}>
+                        {(resourceAvailability.get(r.type) ?? 0) >= r.quantity ? "Ready" : "Shortage"}
+                      </em>
                     </div>
                   ))}
                 </div>
                 <button
-                  disabled={busy || incident.status === "RESOLVED" || card.approvalStatus === "APPROVED" || card.resources.some(r => !r.feasible)}
+                  disabled={busy || incident.status === "RESOLVED" || card.approvalStatus === "APPROVED" || hasLiveShortage}
                   onClick={onApprove}
                 >
                   <CheckCircle2 />
                   {card.approvalStatus === "APPROVED" ? `Approved by ${card.approvedBy}` : "Approve and reserve resources"}
                 </button>
               </section>
+              <LocationDetailsCard details={incident.locationDetails} title="Location and access" />
               <div className="recommendation-panel">
                 <section>
                   <small>Why this recommendation</small>
@@ -1640,7 +1671,17 @@ const resourceCatalog: Record<string, { label: string; category: string; detail:
   shelter_liaison: { label: "Shelter liaison", category: "Specialists", detail: "Shelter capacity and intake coordination" },
   air_tanker: { label: "Air tanker", category: "Air & utility", detail: "Fixed-wing retardant drop" },
   air_quality_unit: { label: "Air quality unit", category: "Air & utility", detail: "Mobile plume and particulate monitoring" },
-  utility_crew: { label: "Utility crew", category: "Air & utility", detail: "Power isolation and line clearance" }
+  utility_crew: { label: "Utility crew", category: "Air & utility", detail: "Power isolation and line clearance" },
+  uwpd_patrol: { label: "UWPD Patrol Unit", category: "UW Campus", detail: "Campus scene control, access support, and safety coordination" },
+  campus_safety_responder: { label: "Campus Safety Responder", category: "UW Campus", detail: "Non-police campus safety response and welfare checks" },
+  uw_facilities_unit_2: { label: "UW Facilities Unit 2", category: "UW Campus", detail: "Facilities response for water, access, and building systems" },
+  ehs_duty_officer: { label: "EH&S Duty Officer", category: "UW Campus", detail: "Environmental Health and Safety technical assessment" },
+  atc20_structural_team: { label: "ATC-20 Assessment Team", category: "UW Campus", detail: "Rapid post-event building safety assessment" },
+  emergency_management_coordinator: { label: "Emergency Management Coordinator", category: "UW Campus", detail: "Campus emergency coordination and incident support" },
+  husky_assist: { label: "Husky Assist", category: "UW Campus", detail: "Mobile support for student welfare and non-emergency response" },
+  safe_trip_unit: { label: "Husky SafeTrip Unit", category: "UW Campus", detail: "Campus transport and safe-movement support" },
+  seattle_fire_ems_coordination: { label: "Seattle Fire/EMS Coordination", category: "UW Partners", detail: "External fire or EMS coordination request" },
+  uw_alert_channel: { label: "UW Alert Channel", category: "UW Partners", detail: "Emergency public notification channel" }
 };
 
 const coordinationDirectory = [
@@ -1670,7 +1711,7 @@ function ResourcesView({ resources, loaded, connected }: { resources: RuntimeSta
       <ModuleHead
         title="Response resources"
         copy="Action cards validate authored quantities against this live inventory before approval. Reservations happen when an operator approves a plan."
-        meta={`${resources.reduce((sum, r) => sum + r.available, 0)} units ready`}
+        meta={`${resources.reduce((sum, r) => sum + Math.max(0, r.available), 0)} units ready`}
       />
       <div className="module-toolbar">
         <ModuleSearch value={query} onChange={setQuery} placeholder="Search teams, specialists, equipment…" label="Search response resources" />
@@ -1680,20 +1721,21 @@ function ResourcesView({ resources, loaded, connected }: { resources: RuntimeSta
           <h3>{category}</h3>
           <div className="resource-cards">
             {filtered.filter(r => r.category === category).map(r => {
-              const pct = r.total ? (r.available / r.total) * 100 : 0;
+              const available = Math.max(0, r.available);
+              const pct = r.total ? (available / r.total) * 100 : 0;
               return (
                 <article key={r.type}>
                   <header>
                     <Box size={15} />
-                    <em className={r.available === 0 ? "bad" : r.available < r.total ? "mid" : ""}>
-                      {r.available === 0 ? "Exhausted" : r.available < r.total ? "Partially deployed" : "Ready"}
+                    <em className={available === 0 ? "bad" : available < r.total ? "mid" : ""}>
+                      {available === 0 ? "Exhausted" : available < r.total ? "Partially deployed" : "Ready"}
                     </em>
                   </header>
                   <h4>{r.label}</h4>
                   <p className="resource-detail">{r.detail}</p>
-                  <b>{r.available}<small> / {r.total}</small></b>
+                  <b>{available}<small> / {r.total}</small></b>
                   <div className="inv-bar"><i style={{ width: `${pct}%` }} /></div>
-                  <p>{r.total - r.available ? `${r.total - r.available} reserved by approved plans` : "Full strength available"}</p>
+                  <p>{r.total - available ? `${r.total - available} reserved by approved plans` : "Full strength available"}</p>
                 </article>
               );
             })}
@@ -1732,6 +1774,18 @@ interface Playbook {
 
 /** Mirrors the deterministic rules in lib/server/engine.ts — same citations, same resources. */
 const playbooks: Playbook[] = [
+  {
+    id: "PB-UW-01", title: "UW Campus Fire Coordination", hazard: "URBAN FIRE", severity: "CRITICAL", duration: "First 30 minutes",
+    citation: "UW Campus Fire Coordination Playbook §1.0", trigger: "Smoke or fire report in a named UW facility",
+    roles: ["UWPD Patrol", "UW Facilities Unit 2", "Seattle Fire/EMS Coordination"],
+    steps: [
+      "Resolve the building, floor, room, and nearest usable entrance",
+      "Confirm evacuation status and blocked access reports",
+      "Stage UWPD at the approach road for scene control",
+      "Send Facilities to support building systems and access",
+      "Coordinate Seattle Fire/EMS response through the approved action card"
+    ]
+  },
   {
     id: "PB-01", title: "Seismic response", hazard: "EARTHQUAKE", severity: "CRITICAL", duration: "First 4 hours",
     citation: "Seismic Response Playbook §2.1", trigger: "Corroborated urban seismic event",
@@ -1998,6 +2052,7 @@ function SubmissionReview({
   onFused: (incidentId: string) => void;
 }) {
   const extraction = submission.extraction;
+  const locationDetails = submission.locationDetails || extraction?.locationDetails;
   const [rejectReason, setRejectReason] = useState("");
   const [replyText, setReplyText] = useState("");
   const [replyBusy, setReplyBusy] = useState(false);
@@ -2052,7 +2107,8 @@ function SubmissionReview({
           incidentType: form.get("incidentType"), summary: form.get("summary"), translatedText: form.get("translatedText"),
           location: form.get("location"), landmark: form.get("landmark"), lat: Number(form.get("lat")), lon: Number(form.get("lon")),
           victimMin: optionalNumber("victimMin"), victimMax: optionalNumber("victimMax"), hazards: list("hazards"),
-          accessProblems: list("accessProblems"), extractionNotes: list("extractionNotes")
+          accessProblems: list("accessProblems"), extractionNotes: list("extractionNotes"),
+          facility: form.get("facility"), floor: form.get("floor"), room: form.get("room"), entrance: form.get("entrance")
         })
       });
       const result = await response.json();
@@ -2081,6 +2137,7 @@ function SubmissionReview({
               <div><dt>Callback</dt><dd>{submission.contactPhone || "Not provided"}</dd></div>
               <div><dt>Location source</dt><dd>{submission.locationSource || "Unresolved"}</dd></div>
             </dl>
+            <LocationDetailsCard details={locationDetails} />
             {submission.media.map(media => {
               const src = `/api/intake-media?submission=${encodeURIComponent(submission.id)}&slot=${media.slot}`;
               if (media.kind === "PHOTO") return <img key={media.slot} src={src} alt="Submitted scene evidence" />;
@@ -2095,6 +2152,10 @@ function SubmissionReview({
               <label><span>INCIDENT TYPE</span><select name="incidentType" defaultValue={extraction.incidentType}>{Object.keys(typeIcons).map(type => <option key={type}>{type}</option>)}</select></label>
               <label><span>LOCATION</span><input name="location" required defaultValue={extraction.location || submission.locationText} /></label>
               <label><span>LANDMARK</span><input name="landmark" defaultValue={extraction.landmark} /></label>
+              <label><span>BUILDING</span><input name="facility" defaultValue={locationDetails?.facilityName || ""} placeholder="UW building or code" /></label>
+              <label><span>FLOOR</span><input name="floor" defaultValue={locationDetails?.floor || ""} /></label>
+              <label><span>ROOM</span><input name="room" defaultValue={locationDetails?.room || ""} /></label>
+              <label><span>ENTRANCE</span><input name="entrance" defaultValue={locationDetails?.entranceName || ""} /></label>
               <label><span>VICTIMS MIN</span><input name="victimMin" type="number" min="0" defaultValue={extraction.victims?.[0]} /></label>
               <label><span>VICTIMS MAX</span><input name="victimMax" type="number" min="0" defaultValue={extraction.victims?.[1]} /></label>
               <label><span>LATITUDE</span><input name="lat" type="number" step="any" required defaultValue={submission.lat} /></label>

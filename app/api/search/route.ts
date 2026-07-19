@@ -30,9 +30,9 @@ function naiveNearby(state: RuntimeState, lat: number, lon: number, radiusKm: nu
 
 export async function GET(request: NextRequest) {
   try {
-    await requireOperator();
+    const operator = await requireOperator();
     const params = request.nextUrl.searchParams;
-    const state = await readState();
+    const state = await readState(operator.workspace.id);
 
     if (params.get("mode") === "nearby") {
       const lat = Number(params.get("lat"));
@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
         return NextResponse.json({ error: "lat and lon are required for nearby search" }, { status: 400 });
       }
-      const result = await nearbySearch(state, lat, lon, radiusKm);
+      const result = await nearbySearch(state, lat, lon, radiusKm, operator.workspace.id);
       return NextResponse.json({
         source: result ? "typesense" : "fallback",
         ...(result ?? naiveNearby(state, lat, lon, radiusKm))
@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
 
     const q = params.get("q") || "";
     if (q.trim().length < 2) return NextResponse.json({ source: hasSearch() ? "typesense" : "fallback", incidents: [], reports: [], submissions: [], audit: [] });
-    const result = await federatedSearch(state, q);
+    const result = await federatedSearch(state, q, operator.workspace.id);
     return NextResponse.json({ source: result ? "typesense" : "fallback", ...(result ?? naiveSearch(state, q)) });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Search failed";

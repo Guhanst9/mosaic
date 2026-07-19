@@ -154,7 +154,7 @@ export function ProductTour({ steps, stepIndex, active, onStepChange, onClose }:
   const isLast = stepIndex === steps.length - 1;
 
   return (
-    <div className="tour-layer" role="dialog" aria-modal="true" aria-label={`Guided tour — step ${stepIndex + 1} of ${steps.length}: ${step.title}`}>
+    <div className="tour-layer" role="dialog" aria-modal="true" aria-label={`Guided tour, step ${stepIndex + 1} of ${steps.length}: ${step.title}`}>
       <div className={rect ? "tour-scrim" : "tour-scrim dimmed"} />
       {rect && (
         <div

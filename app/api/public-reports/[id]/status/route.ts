@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readState } from "@/lib/server/store";
+import { readState, workspaceIdForSubmission } from "@/lib/server/store";
 import { rateLimiter } from "@/lib/server/rate-limit";
 
 const rateLimited = rateLimiter(30, 60 * 60 * 1000);
@@ -18,7 +18,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (rateLimited(ip)) return NextResponse.json({ error: "Too many status checks from this connection. Try again later." }, { status: 429 });
 
   const { id } = await params;
-  const state = await readState();
+  const workspaceId = await workspaceIdForSubmission(id);
+  const state = await readState(workspaceId);
   const submission = state.submissions.find(item => item.id === id);
   if (!submission) return NextResponse.json({ error: "No report found for that receipt ID" }, { status: 404 });
 
@@ -26,6 +27,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   return NextResponse.json({
     submissionId: submission.id,
+    workspaceId,
     channel: submission.channel,
     status: submission.status,
     statusCopy: statusCopy[submission.status] || "",

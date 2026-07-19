@@ -6,6 +6,7 @@ import { writeMedia } from "@/lib/server/media-storage";
 import { validateTwilioSignature } from "@/lib/server/twilio-signature";
 import { twimlResponse } from "@/lib/server/twiml";
 import { clearVoiceHistory } from "@/lib/server/voice-session";
+import { DEFAULT_WORKSPACE_ID } from "@/lib/workspaces";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -37,19 +38,21 @@ export async function POST(request: Request) {
   if (params.CallSid) await clearVoiceHistory(params.CallSid).catch(() => undefined);
 
   const externalId = `twilio:voice:${recordingSid}`;
-  const existingState = await readState();
+  const workspaceId = DEFAULT_WORKSPACE_ID;
+  const existingState = await readState(workspaceId);
   const duplicate = existingState.submissions.find(item => item.externalId === externalId);
   const id = duplicate?.id || `MR-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
   const now = new Date().toISOString();
   const mediaPath = `${id}/audio-twilio-voice.mp3`;
 
   const submission: IntakeSubmission = {
+    workspaceId,
     id, channel: "VOICE", status: "RECEIVED", createdAt: now, updatedAt: now,
     rawText: "", contactPhone: params.From,
     media: [{ slot: "audio", kind: "AUDIO", name: `twilio-voice-${recordingSid}.mp3`, contentType: "audio/mpeg", size: 0, path: mediaPath }],
     externalId
   };
-  const created = duplicate ? false : await mutateState(state => {
+  const created = duplicate ? false : await mutateState(workspaceId, state => {
     if (state.submissions.some(item => item.externalId === submission.externalId)) return false;
     state.submissions.unshift(submission);
     state.audit.push({
@@ -68,9 +71,9 @@ export async function POST(request: Request) {
         const bytes = new Uint8Array(await response.arrayBuffer());
         if (bytes.length > 15 * 1024 * 1024) throw new Error("Twilio recording exceeds 15 MB");
         await writeMedia(mediaPath, bytes, "audio/mpeg");
-        await processSubmission(id);
+        await processSubmission(id, workspaceId);
       } catch (error) {
-        await mutateState(state => {
+        await mutateState(workspaceId, state => {
           const current = state.submissions.find(item => item.id === id);
           if (!current) return;
           current.status = "FAILED";

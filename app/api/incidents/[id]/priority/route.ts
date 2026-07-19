@@ -8,7 +8,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const operator = await requireOperator();
     const { id } = await params;
     const body = await request.json();
-    return NextResponse.json(await mutateState(state => setIncidentPriority(state, id, body.priority, operator.email)));
+    return NextResponse.json(await mutateState(operator.workspace.id, state => setIncidentPriority(state, id, body.priority, operator.email)));
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Priority change failed" },

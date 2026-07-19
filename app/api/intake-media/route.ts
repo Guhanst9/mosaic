@@ -8,10 +8,10 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   try {
-    await requireOperator();
+    const operator = await requireOperator();
     const submissionId = request.nextUrl.searchParams.get("submission");
     const slot = request.nextUrl.searchParams.get("slot");
-    const state = await readState();
+    const state = await readState(operator.workspace.id);
     const media = state.submissions.find(item => item.id === submissionId)?.media.find(item => item.slot === slot);
     if (!media) return NextResponse.json({ error: "Evidence not found" }, { status: 404 });
     if (hasSupabase()) return NextResponse.redirect(await getSignedMediaUrl(media.path));

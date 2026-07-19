@@ -10,7 +10,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const operator = await requireOperator();
     const { id } = await params;
     const { reason } = schema.parse(await request.json());
-    await mutateState(state => {
+    await mutateState(operator.workspace.id, state => {
       const item = state.submissions.find(submission => submission.id === id);
       if (!item) throw new Error("Submission not found");
       item.status = "REJECTED";

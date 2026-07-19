@@ -4,6 +4,7 @@ import { mutateState, readState } from "@/lib/server/store";
 import { processSubmission } from "@/lib/server/intake";
 import { writeMedia } from "@/lib/server/media-storage";
 import { validateTwilioSignature } from "@/lib/server/twilio-signature";
+import { inferWorkspaceForPublicReport, resolveLocationDetails } from "@/lib/workspaces";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -43,7 +44,8 @@ export async function POST(request: Request) {
 
   const sid = params.MessageSid || params.SmsMessageSid;
   if (!sid) return new Response("Missing MessageSid", { status: 400 });
-  const existingState = await readState();
+  const workspaceId = inferWorkspaceForPublicReport({ text: params.Body || "" });
+  const existingState = await readState(workspaceId);
   const duplicate = existingState.submissions.find(item => item.externalId === `twilio:${sid}`);
   const id = duplicate?.id || `MR-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
   const now = new Date().toISOString();
@@ -64,16 +66,19 @@ export async function POST(request: Request) {
       name: `twilio-${index}.${extension}`,
       contentType,
       size: 0,
-      path: `${id}/${slot}-twilio-${index}.${extension}`,
+      path: `${workspaceId}/${id}/${slot}-twilio-${index}.${extension}`,
       remoteUrl: params[`MediaUrl${index}`]
     }];
   });
+  const locationDetails = resolveLocationDetails({ workspaceId, text: params.Body || "", locationText: params.Body || "" });
   const submission: IntakeSubmission = {
+    workspaceId,
     id, channel: "SMS", status: "RECEIVED", createdAt: now, updatedAt: now,
     rawText: params.Body || "", contactPhone: params.From, media: media.map(({ remoteUrl: _, ...item }) => item),
-    externalId: `twilio:${sid}`
+    externalId: `twilio:${sid}`,
+    locationDetails
   };
-  const created = duplicate ? false : await mutateState(state => {
+  const created = duplicate ? false : await mutateState(workspaceId, state => {
     if (state.submissions.some(item => item.externalId === submission.externalId)) return false;
     state.submissions.unshift(submission);
     state.audit.push({
@@ -95,9 +100,9 @@ export async function POST(request: Request) {
           if (bytes.length > 15 * 1024 * 1024) throw new Error("Twilio media exceeds 15 MB");
           await writeMedia(item.path, bytes, item.contentType);
         }
-        await processSubmission(id);
+        await processSubmission(id, workspaceId);
       } catch (error) {
-        await mutateState(state => {
+        await mutateState(workspaceId, state => {
           const current = state.submissions.find(item => item.id === id);
           if (!current) return;
           current.status = "FAILED";

@@ -73,10 +73,16 @@ export function candidateScore(report: Report, incident: Incident, state: Runtim
   if (report.type !== incident.type) return 0;
   const previous = state.reports.filter(r => incident.reportIds.includes(r.id));
   if (!previous.length) return 0;
+  const incomingFacility = report.locationDetails?.facilityId;
+  const incidentFacility = incident.locationDetails?.facilityId;
+  if (incomingFacility && incidentFacility && incomingFacility !== incidentFacility) return 0;
+  if (report.locationDetails?.warnings?.some(item => /could not be resolved|multiple buildings|conflict|outside/i.test(item))) return 0;
 
   const km = haversineKm(report, incident);
   // Full geographic credit inside ~10 km, fading to zero near 120 km.
-  const location = Math.max(0, 35 - Math.max(0, km - 10) * 0.32);
+  const location = incomingFacility && incomingFacility === incidentFacility
+    ? 35
+    : Math.max(0, 35 - Math.max(0, km - 10) * 0.32);
 
   const semantics = 18 + Math.max(0, ...previous.map(r => overlap(report.translated, r.translated))) * 7;
 
@@ -85,12 +91,16 @@ export function candidateScore(report: Report, incident: Incident, state: Runtim
   // Reports within 6 hours of the incident's latest evidence keep full credit.
   const time = Math.max(0, 20 - Math.max(0, minutes - 360) / 90);
 
+  const roomBoost = incomingFacility && incomingFacility === incidentFacility &&
+    report.locationDetails?.room && report.locationDetails.room === incident.locationDetails?.room ? 6 : 0;
+  const floorBoost = incomingFacility && incomingFacility === incidentFacility &&
+    report.locationDetails?.floor && report.locationDetails.floor === incident.locationDetails?.floor ? 4 : 0;
   const details =
     Math.max(0, ...previous.map(r =>
       Math.max(overlap(report.landmark, r.landmark), overlap(report.location, r.location))
-    )) * 20;
+    )) * 20 + roomBoost + floorBoost;
 
-  return Math.round(location + semantics + time + details);
+  return Math.min(100, Math.round(location + semantics + time + details));
 }
 
 function allocateIncidentId(state: RuntimeState) {
@@ -119,9 +129,11 @@ function reconcileIncident(incident: Incident, state: RuntimeState) {
     incident.victimRange = [median(ranges.map(v => v[0])), median(ranges.map(v => v[1]))];
   }
 
-  incident.lat = evidence.reduce((n, r) => n + r.lat, 0) / evidence.length;
-  incident.lon = evidence.reduce((n, r) => n + r.lon, 0) / evidence.length;
+  const facilityEvidence = evidence.find(r => r.locationDetails?.facilityId && r.locationDetails.lat && r.locationDetails.lon);
+  incident.lat = facilityEvidence?.locationDetails?.lat ?? evidence.reduce((n, r) => n + r.lat, 0) / evidence.length;
+  incident.lon = facilityEvidence?.locationDetails?.lon ?? evidence.reduce((n, r) => n + r.lon, 0) / evidence.length;
   incident.location = evidence[evidence.length - 1].location;
+  incident.locationDetails = facilityEvidence?.locationDetails || evidence[evidence.length - 1].locationDetails || incident.locationDetails;
   // Positional uncertainty shrinks with corroboration: 25 km single-source down to a 3 km floor.
   incident.uncertainty = Math.max(3000, 25000 - evidence.length * 4500);
 
@@ -195,7 +207,8 @@ export function ingest(state: RuntimeState, incoming: Report): IngestResult {
       victimRange: incoming.victims,
       reportIds: [incoming.id],
       status: "PROVISIONAL",
-      color: colors[incoming.type]
+      color: colors[incoming.type],
+      locationDetails: incoming.locationDetails
     };
     state.incidents.push(incident);
     decision = "CREATED";
@@ -319,6 +332,69 @@ const rules: Record<IncidentType, PlaybookRule> = {
   }
 };
 
+const uwRules: Partial<Record<IncidentType, PlaybookRule>> = {
+  EARTHQUAKE: {
+    resources: () => [["uwpd_patrol", 1], ["uw_facilities_unit_2", 1], ["atc20_structural_team", 1], ["emergency_management_coordinator", 1]],
+    missing: ["Confirm affected building occupancy", "Confirm safe access route"],
+    citation: "UW Campus Safety Seismic Annex §1.0",
+    actionName: "Campus seismic initial response",
+    explanation: ["UWPD secures the scene while facilities and structural assessment verify building safety"]
+  },
+  FLOOD: {
+    resources: () => [["uw_facilities_unit_2", 1], ["uwpd_patrol", 1]],
+    missing: ["Confirm water depth", "Confirm building entrance access"],
+    citation: "UW Facilities Water Intrusion Playbook §2.0",
+    actionName: "Campus flood response",
+    explanation: ["Facilities handles water isolation while UWPD manages access and scene control"]
+  },
+  HAZMAT: {
+    resources: () => [["uwpd_patrol", 1], ["ehs_duty_officer", 1], ["uw_facilities_unit_2", 1], ["seattle_fire_ems_coordination", 1]],
+    missing: ["Confirm substance identity", "Confirm ventilation and evacuation status"],
+    citation: "UW EH&S Hazardous Materials Response §4.0",
+    actionName: "Campus hazmat response",
+    explanation: ["EH&S leads substance assessment while UWPD and Seattle Fire/EMS coordinate perimeter and medical support"]
+  },
+  "STRUCTURAL COLLAPSE": {
+    resources: () => [["uwpd_patrol", 1], ["uw_facilities_unit_2", 1], ["atc20_structural_team", 1], ["emergency_management_coordinator", 1]],
+    missing: ["Confirm building occupancy", "Confirm secondary collapse hazards"],
+    citation: "UW Building Assessment Playbook §3.0",
+    actionName: "Campus structural response",
+    explanation: ["UWPD, Facilities, and ATC-20 assessment deploy together for building safety decisions"]
+  },
+  "URBAN FIRE": {
+    resources: () => [["uwpd_patrol", 1], ["uw_facilities_unit_2", 1], ["seattle_fire_ems_coordination", 1]],
+    missing: ["Confirm smoke or flame location", "Confirm evacuation status"],
+    citation: "UW Campus Fire Coordination Playbook §1.0",
+    actionName: "Campus fire coordination",
+    explanation: ["UWPD and Facilities support evacuation and access while Seattle Fire/EMS handles fire response"]
+  },
+  RESCUE: {
+    resources: () => [["uwpd_patrol", 1], ["campus_safety_responder", 1], ["seattle_fire_ems_coordination", 1]],
+    missing: ["Confirm rescue mechanism", "Confirm safest access point"],
+    citation: "UW Campus Rescue Triage §1.0",
+    actionName: "Campus rescue response",
+    explanation: ["Campus responders locate the person while UWPD and Seattle Fire/EMS coordinate the response"]
+  },
+  "SEVERE STORM": {
+    resources: () => [["emergency_management_coordinator", 1], ["uw_facilities_unit_2", 1], ["uw_alert_channel", 1]],
+    missing: ["Confirm impacted facilities", "Confirm shelter or closure needs"],
+    citation: "UW Severe Weather Playbook §3.0",
+    actionName: "Campus severe weather coordination",
+    explanation: ["Emergency Management coordinates messaging while Facilities checks campus impacts"]
+  },
+  OTHER: {
+    resources: () => [],
+    missing: ["Operator classification required before resources can be recommended"],
+    citation: "UW Campus Intake Triage §1.0",
+    actionName: "Human triage",
+    explanation: ["Unclassified campus reports stay under human review"]
+  }
+};
+
+function rulesForState(state: RuntimeState) {
+  return state.resources.some(resource => resource.type === "uwpd_patrol") ? { ...rules, ...uwRules } as Record<IncidentType, PlaybookRule> : rules;
+}
+
 function quantitySummary(resources: Array<[string, number]>) {
   if (!resources.length) return "No deployable resources until classification is resolved";
   return resources.map(([type, quantity]) => `${quantity} ${type.replaceAll("_", " ")}`).join(", ");
@@ -349,8 +425,12 @@ function triggerFactsFor(incident: Incident, rule: PlaybookRule, requested: Arra
   return facts;
 }
 
+function availableUnits(resource: RuntimeState["resources"][number] | undefined) {
+  return resource ? Math.max(0, resource.available) : 0;
+}
+
 export function buildActionCard(state: RuntimeState, incident: Incident) {
-  const rule = rules[incident.type];
+  const rule = rulesForState(state)[incident.type];
   const previous = state.actionCards.find(c => c.incidentId === incident.id);
   // Approved cards already reserved inventory; recomputing quantities would drift from what was reserved.
   if (previous?.approvalStatus === "APPROVED") return previous;
@@ -358,7 +438,7 @@ export function buildActionCard(state: RuntimeState, incident: Incident) {
   const requested = rule.resources(incident);
   const resources = requested.map(([type, quantity]) => {
     const inventory = state.resources.find(r => r.type === type);
-    const available = inventory?.available ?? 0;
+    const available = availableUnits(inventory);
     return { type, quantity, available, feasible: available >= quantity };
   });
   const card: RuntimeActionCard = {
@@ -384,10 +464,23 @@ export function approveAction(state: RuntimeState, incidentId: string, actor: st
   if (card.resources.some(r => !r.feasible)) {
     throw new Error("Action cannot be approved while resources are unavailable");
   }
+  const liveResources = card.resources.map(request => {
+    const resource = state.resources.find(r => r.type === request.type);
+    const available = availableUnits(resource);
+    return { request, resource, available };
+  });
+  const shortage = liveResources.filter(item => !item.resource || item.available < item.request.quantity);
+  if (shortage.length) {
+    card.resources = card.resources.map(request => {
+      const live = liveResources.find(item => item.request.type === request.type);
+      const available = live?.available ?? 0;
+      return { ...request, available, feasible: available >= request.quantity };
+    });
+    throw new Error("Action cannot be approved while resources are unavailable");
+  }
 
-  card.resources.forEach(request => {
-    const resource = state.resources.find(r => r.type === request.type)!;
-    resource.available -= request.quantity;
+  liveResources.forEach(({ request, resource }) => {
+    resource!.available = Math.max(0, resource!.available - request.quantity);
   });
   card.approvalStatus = "APPROVED";
   card.approvedBy = actor;
