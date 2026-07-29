@@ -333,7 +333,7 @@
   stroke-opacity: 1 !important;
 }
 .seattleu-building-footprint.is-selected {
-  filter: drop-shadow(0 2px 3px rgba(72, 0, 0, 0.22));
+  filter: none;
 }
 .seattleu-facility-popup .leaflet-popup-content-wrapper {
   border-radius: var(--r-md);
@@ -425,13 +425,6 @@
   pointer-events: none;
 }
 .pin-label small { display: block; margin-top: 1px; color: var(--ink-faint); font: 500 10px var(--sans); }
-.campus-incident .pin-shape {
-  transform: translate(-42px, 24px);
-}
-.campus-incident .pin-label {
-  left: -4px;
-  top: 42px;
-}
 .marker-respond-btn {
   margin: 6px 0 0;
   padding: 4px 10px;
