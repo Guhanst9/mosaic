@@ -246,6 +246,7 @@ export function LandingPage() {
               <Link href="/login">Open Command Center <ArrowRight size={17} /></Link>
               <Link href="/report">Report an emergency</Link>
             </div>
+            <p className="hero-campus-route"><Link href="/report/seattleu">Seattle U campus reporting</Link><span>Seattle University pilot workspace</span></p>
             <div className="hero-proof">
               <span><Check />Keeps every original report</span>
               <span><Check />Operators approve each response</span>

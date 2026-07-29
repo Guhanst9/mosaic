@@ -2,7 +2,7 @@ import Typesense, { type Client } from "typesense";
 import type { CollectionFieldSchema } from "typesense/lib/Typesense/Collection";
 import type { AuditEvent, IntakeSubmission, RuntimeState } from "../server-types";
 import type { Incident, Report } from "../types";
-import { UW_WORKSPACE_ID, uwFacilities, type FacilityRecord } from "../workspaces";
+import { facilitiesForWorkspace, isCampusWorkspace, type FacilityRecord } from "../workspaces";
 
 /**
  * Typesense is an optional enhancement layer, never the source of truth — the
@@ -45,6 +45,9 @@ const COLLECTIONS = {
   audit: "mosaic_audit",
   facilities: "mosaic_facilities"
 } as const;
+
+const indexedId = (workspaceId: string, id: string) => `${workspaceId}::${id}`;
+const sourceId = (id: string) => id.includes("::") ? id.slice(id.indexOf("::") + 2) : id;
 
 type CollectionName = (typeof COLLECTIONS)[keyof typeof COLLECTIONS];
 
@@ -104,26 +107,45 @@ const schemas: Record<CollectionName, CollectionFieldSchema[]> = {
     { name: "code", type: "string" },
     { name: "aliases", type: "string[]" },
     { name: "address", type: "string" },
+    { name: "category", type: "string", facet: true, optional: true },
+    { name: "campus_area", type: "string", facet: true, optional: true },
     { name: "location_point", type: "geopoint" }
   ]
 };
 
-async function freshCollection(c: Client, name: CollectionName) {
+async function ensureCollection(c: Client, name: CollectionName) {
+  let existing;
   try {
-    await c.collections(name).delete();
+    existing = await c.collections(name).retrieve();
   } catch {
-    // Didn't exist yet — fine, this is the common first-run case.
+    // First index pass for a collection.
+    await c.collections().create({ name, fields: schemas[name] });
+    return;
   }
-  await c.collections().create({ name, fields: schemas[name] });
+  const currentFields = new Set(existing.fields.map(field => field.name));
+  // `id` is a Typesense built-in. It can appear in create schemas but the
+  // collection update endpoint correctly refuses attempts to alter it.
+  const missingFields = schemas[name].filter(field => field.name !== "id" && !currentFields.has(field.name));
+  if (missingFields.length) await c.collections(name).update({ fields: missingFields });
 }
 
-/** Full drop-and-rebuild resync. Cheap at hackathon data volumes and always correct — no
- * per-mutation delete tracking needed for merges/splits/rejections. */
+/**
+ * Tenant-safe reindex. Collections are shared, so a Seattle U rebuild must never
+ * drop UW or default workspace records. Only documents belonging to this workspace
+ * are replaced; the runtime store remains the source of truth.
+ */
 export async function reindexAll(state: RuntimeState, workspaceId = "default") {
   const c = getClient();
   if (!c) return;
   try {
-    await Promise.all(Object.values(COLLECTIONS).map(name => freshCollection(c, name)));
+    await Promise.all(Object.values(COLLECTIONS).map(name => ensureCollection(c, name)));
+    await Promise.all(Object.values(COLLECTIONS).map(async name => {
+      try {
+        await c.collections(name).documents().delete({ filter_by: `workspace_id:=${workspaceId}` });
+      } catch {
+        // An empty workspace has nothing to remove.
+      }
+    }));
     await Promise.all([
       state.incidents.length &&
         c.collections(COLLECTIONS.incidents).documents().import(state.incidents.map(item => incidentDoc(item, workspaceId)), { action: "upsert" }),
@@ -133,8 +155,8 @@ export async function reindexAll(state: RuntimeState, workspaceId = "default") {
         c.collections(COLLECTIONS.submissions).documents().import(state.submissions.map(item => submissionDoc(item, workspaceId)), { action: "upsert" }),
       state.audit.length &&
         c.collections(COLLECTIONS.audit).documents().import(state.audit.map(item => auditDoc(item, workspaceId)), { action: "upsert" }),
-      workspaceId === UW_WORKSPACE_ID &&
-        c.collections(COLLECTIONS.facilities).documents().import(uwFacilities.map(facilityDoc), { action: "upsert" })
+      isCampusWorkspace(workspaceId) &&
+        c.collections(COLLECTIONS.facilities).documents().import(facilitiesForWorkspace(workspaceId).map(facility => facilityDoc(facility, workspaceId)), { action: "upsert" })
     ]);
   } catch (error) {
     console.error("[search] reindex failed", error instanceof Error ? error.message : error);
@@ -155,7 +177,7 @@ export function scheduleReindex(state: RuntimeState, workspaceId = "default") {
 
 function incidentDoc(incident: Incident, workspaceId: string) {
   const doc: Record<string, unknown> = {
-    id: incident.id,
+    id: indexedId(workspaceId, incident.id),
     title: incident.title,
     type: incident.type,
     priority: incident.priority,
@@ -171,7 +193,7 @@ function incidentDoc(incident: Incident, workspaceId: string) {
 
 function reportDoc(report: Report, workspaceId: string) {
   const doc: Record<string, unknown> = {
-    id: report.id,
+    id: indexedId(workspaceId, report.id),
     incident_id: report.incidentId || "",
     type: report.type,
     kind: report.kind,
@@ -190,7 +212,7 @@ function reportDoc(report: Report, workspaceId: string) {
 
 function submissionDoc(submission: IntakeSubmission, workspaceId: string) {
   return {
-    id: submission.id,
+    id: indexedId(workspaceId, submission.id),
     channel: submission.channel,
     status: submission.status,
     workspace_id: workspaceId,
@@ -205,7 +227,7 @@ function submissionDoc(submission: IntakeSubmission, workspaceId: string) {
 
 function auditDoc(event: AuditEvent, workspaceId: string) {
   return {
-    id: event.id,
+    id: indexedId(workspaceId, event.id),
     entity_id: event.entityId,
     actor: event.actor,
     event_type: event.eventType,
@@ -215,25 +237,30 @@ function auditDoc(event: AuditEvent, workspaceId: string) {
   };
 }
 
-function facilityDoc(facility: FacilityRecord) {
+function facilityDoc(facility: FacilityRecord, workspaceId: string) {
   return {
-    id: facility.id,
-    workspace_id: UW_WORKSPACE_ID,
+    id: indexedId(workspaceId, facility.id),
+    workspace_id: workspaceId,
     name: facility.name,
     code: facility.code,
     aliases: facility.aliases,
     address: facility.address,
+    category: facility.category || "",
+    campus_area: facility.campusArea || "",
     location_point: [facility.lat, facility.lon]
   };
 }
 
-async function ensureFacilityIndex(c: Client) {
-  try {
-    await c.collections(COLLECTIONS.facilities).retrieve();
-  } catch {
-    await c.collections().create({ name: COLLECTIONS.facilities, fields: schemas[COLLECTIONS.facilities] });
+const facilityIndexedWorkspaces = new Set<string>();
+
+async function ensureFacilityIndex(c: Client, workspaceId: string) {
+  await ensureCollection(c, COLLECTIONS.facilities);
+  if (facilityIndexedWorkspaces.has(workspaceId)) return;
+  const facilities = facilitiesForWorkspace(workspaceId);
+  if (facilities.length) {
+    await c.collections(COLLECTIONS.facilities).documents().import(facilities.map(item => facilityDoc(item, workspaceId)), { action: "upsert" });
   }
-  await c.collections(COLLECTIONS.facilities).documents().import(uwFacilities.map(facilityDoc), { action: "upsert" });
+  facilityIndexedWorkspaces.add(workspaceId);
 }
 
 export interface FederatedSearchResult {
@@ -241,6 +268,7 @@ export interface FederatedSearchResult {
   reports: Report[];
   submissions: IntakeSubmission[];
   audit: AuditEvent[];
+  facilities: FacilityRecord[];
 }
 
 /**
@@ -254,26 +282,36 @@ export async function federatedSearch(state: RuntimeState, query: string, worksp
   if (!c || !query.trim()) return null;
   try {
     const q = query.trim();
+    if (isCampusWorkspace(workspaceId)) await ensureFacilityIndex(c, workspaceId);
+    const searches: Array<{ collection: string; query_by: string; filter_by: string }> = [
+      // Typesense document IDs are filter-only fields. Including `id` in
+      // query_by makes the entire multi-search return HTTP 400, silently
+      // downgrading the operator experience to the substring fallback.
+      // Exact IDs remain available through that immediate local search.
+      { collection: COLLECTIONS.incidents, query_by: "title,location,type,priority", filter_by: `workspace_id:=${workspaceId}` },
+      { collection: COLLECTIONS.reports, query_by: "translated,original,location,landmark,source", filter_by: `workspace_id:=${workspaceId}` },
+      { collection: COLLECTIONS.submissions, query_by: "raw_text,transcript,location_text,summary", filter_by: `workspace_id:=${workspaceId}` },
+      { collection: COLLECTIONS.audit, query_by: "entity_id,detail,event_type,actor", filter_by: `workspace_id:=${workspaceId}` }
+    ];
+    if (isCampusWorkspace(workspaceId)) {
+      searches.push({ collection: COLLECTIONS.facilities, query_by: "name,code,aliases,address", filter_by: `workspace_id:=${workspaceId}` });
+    }
     const { results } = await c.multiSearch.perform<Record<string, unknown>[]>({
-      searches: [
-        { collection: COLLECTIONS.incidents, query_by: "id,title,location,type,priority", filter_by: `workspace_id:=${workspaceId}` },
-        { collection: COLLECTIONS.reports, query_by: "id,translated,original,location,landmark,source", filter_by: `workspace_id:=${workspaceId}` },
-        { collection: COLLECTIONS.submissions, query_by: "id,raw_text,transcript,location_text,summary", filter_by: `workspace_id:=${workspaceId}` },
-        { collection: COLLECTIONS.audit, query_by: "entity_id,detail,event_type,actor", filter_by: `workspace_id:=${workspaceId}` }
-      ]
-    }, { q, num_typos: 2, typo_tokens_threshold: 1, per_page: 8 });
+      searches
+    }, { q, num_typos: 2, min_len_1typo: 3, min_len_2typo: 5, typo_tokens_threshold: 1, per_page: 8 });
 
-    const [incidentHits, reportHits, submissionHits, auditHits] = results;
+    const [incidentHits, reportHits, submissionHits, auditHits, facilityHits] = results;
     const byId = <T extends { id: string }>(list: T[], ids: string[]) =>
       ids.map(id => list.find(item => item.id === id)).filter((item): item is T => Boolean(item));
     const idsOf = (hits?: Array<{ document: Record<string, unknown> }>) =>
-      (hits || []).map(hit => hit.document.id as string);
+      (hits || []).map(hit => sourceId(hit.document.id as string));
 
     return {
       incidents: byId(state.incidents, idsOf(incidentHits?.hits)),
       reports: byId(state.reports, idsOf(reportHits?.hits)),
       submissions: byId(state.submissions, idsOf(submissionHits?.hits)),
-      audit: byId(state.audit, idsOf(auditHits?.hits))
+      audit: byId(state.audit, idsOf(auditHits?.hits)),
+      facilities: byId(facilitiesForWorkspace(workspaceId), idsOf(facilityHits?.hits))
     };
   } catch (error) {
     console.error("[search] federated search failed", error instanceof Error ? error.message : error);
@@ -281,26 +319,100 @@ export async function federatedSearch(state: RuntimeState, query: string, worksp
   }
 }
 
-export async function searchCampusFacility(query: string, workspaceId = "default"): Promise<FacilityRecord | null> {
+function normalizeFacilitySearch(value: string) {
+  return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function editDistance(left: string, right: string) {
+  const previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+  for (let leftIndex = 1; leftIndex <= left.length; leftIndex += 1) {
+    const current = [leftIndex];
+    for (let rightIndex = 1; rightIndex <= right.length; rightIndex += 1) {
+      current[rightIndex] = Math.min(
+        current[rightIndex - 1] + 1,
+        previous[rightIndex] + 1,
+        previous[rightIndex - 1] + (left[leftIndex - 1] === right[rightIndex - 1] ? 0 : 1)
+      );
+    }
+    previous.splice(0, previous.length, ...current);
+  }
+  return previous[right.length];
+}
+
+function facilityValueScore(query: string, value: string) {
+  const candidate = normalizeFacilitySearch(value);
+  if (!candidate) return Number.POSITIVE_INFINITY;
+  if (candidate === query) return 0;
+  if (candidate.includes(query) && query.length >= 3) return 0.25 + (candidate.length - query.length) / 1000;
+  if (query.includes(candidate) && candidate.length >= 4) return 0.4 + (query.length - candidate.length) / 1000;
+  const queryTokens = query.split(" ").filter(Boolean);
+  const candidateTokens = candidate.split(" ").filter(Boolean);
+  const tokenScores = candidateTokens.map(token => {
+    const best = Math.min(...queryTokens.map(queryToken => editDistance(queryToken, token) / Math.max(queryToken.length, token.length)));
+    return best;
+  });
+  return 2 + tokenScores.reduce((sum, score) => sum + score, 0) / tokenScores.length;
+}
+
+/** Deterministic typo-aware fallback used when Typesense is unavailable. */
+export function rankLocalFacilities(query: string, workspaceId = "default", limit = 8) {
+  const normalizedQuery = normalizeFacilitySearch(query);
+  if (!normalizedQuery || !isCampusWorkspace(workspaceId)) return [];
+  return facilitiesForWorkspace(workspaceId)
+    .map(facility => ({
+      facility,
+      score: Math.min(...[facility.name, facility.code, facility.address, ...facility.aliases]
+        .map(value => facilityValueScore(normalizedQuery, value)))
+    }))
+    .filter(result => result.score <= 2.35)
+    .sort((left, right) => left.score - right.score || left.facility.name.localeCompare(right.facility.name))
+    .slice(0, limit)
+    .map(result => result.facility);
+}
+
+export async function searchCampusFacilities(query: string, workspaceId = "default", limit = 8): Promise<{ facilities: FacilityRecord[]; source: "typesense" | "fallback" }> {
   const c = getClient();
-  if (!c || workspaceId !== UW_WORKSPACE_ID || !query.trim()) return null;
+  if (!isCampusWorkspace(workspaceId) || !query.trim()) return { facilities: [], source: "fallback" };
+  if (!c) return { facilities: rankLocalFacilities(query, workspaceId, limit), source: "fallback" };
   try {
-    await ensureFacilityIndex(c);
+    await ensureFacilityIndex(c, workspaceId);
     const result = await c.collections(COLLECTIONS.facilities).documents().search({
       q: query.trim(),
-      query_by: "name,code,aliases,address",
+      query_by: "aliases,name,code,address",
+      query_by_weights: "8,6,4,1",
       filter_by: `workspace_id:=${workspaceId}`,
       num_typos: 2,
+      min_len_1typo: 3,
+      min_len_2typo: 5,
       typo_tokens_threshold: 1,
-      per_page: 1
+      per_page: limit
     });
-    const document = result.hits?.[0]?.document as { id?: unknown } | undefined;
-    const id = document?.id;
-    return typeof id === "string" ? uwFacilities.find(item => item.id === id) ?? null : null;
+    const ids = (result.hits || [])
+      .map(hit => (hit.document as { id?: unknown }).id)
+      .filter((id): id is string => typeof id === "string")
+      .map(sourceId);
+    const localOrder = rankLocalFacilities(query, workspaceId, facilitiesForWorkspace(workspaceId).length)
+      .map(facility => facility.id);
+    const facilities = ids
+      .map(id => facilitiesForWorkspace(workspaceId).find(item => item.id === id))
+      .filter((facility): facility is FacilityRecord => Boolean(facility))
+      .sort((left, right) => {
+        const leftRank = localOrder.indexOf(left.id);
+        const rightRank = localOrder.indexOf(right.id);
+        return (leftRank < 0 ? Number.MAX_SAFE_INTEGER : leftRank) - (rightRank < 0 ? Number.MAX_SAFE_INTEGER : rightRank);
+      });
+    return facilities.length
+      ? { facilities, source: "typesense" }
+      : { facilities: rankLocalFacilities(query, workspaceId, limit), source: "fallback" };
   } catch (error) {
     console.error("[search] campus facility search failed", error instanceof Error ? error.message : error);
-    return null;
+    return { facilities: rankLocalFacilities(query, workspaceId, limit), source: "fallback" };
   }
+}
+
+export async function searchCampusFacility(query: string, workspaceId = "default"): Promise<FacilityRecord | null> {
+  const result = await searchCampusFacilities(query, workspaceId, 1);
+  return result.facilities[0] ?? null;
 }
 
 export interface NearbyResult {
@@ -330,7 +442,7 @@ export async function nearbySearch(state: RuntimeState, lat: number, lon: number
     const withDistance = <T extends { id: string }>(list: T[], hits: Array<{ document: Record<string, unknown>; geo_distance_meters?: Record<string, number> }>) =>
       hits
         .map(hit => {
-          const item = list.find(entry => entry.id === (hit.document.id as string));
+          const item = list.find(entry => entry.id === sourceId(hit.document.id as string));
           if (!item) return null;
           return { ...item, distanceMeters: hit.geo_distance_meters?.location_point ?? 0 };
         })

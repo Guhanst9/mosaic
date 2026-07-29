@@ -26,7 +26,7 @@ OpenAI is optional locally. Without a key, MOSAIC uses a limited deterministic k
 
 ## Production setup
 
-1. Create a Supabase project and run [`202607160001_grounded_intake.sql`](supabase/migrations/202607160001_grounded_intake.sql) from [`supabase/migrations/`](supabase/migrations). (An older `202607180001_video_evidence.sql` also ships in that folder from a since-removed video-upload slot — historical, not needed for a fresh setup.)
+1. Create a Supabase project and run [`202607160001_grounded_intake.sql`](supabase/migrations/202607160001_grounded_intake.sql) through [`202607280006_seattleu_first_hill_workspace.sql`](supabase/migrations/202607280006_seattleu_first_hill_workspace.sql), in filename order. (An older `202607180001_video_evidence.sql` also ships in that folder from a since-removed video-upload slot — historical, not needed for a fresh setup.)
 2. Create an email/password user in Supabase Auth, then allow the operator:
 
    ```sql
@@ -89,7 +89,15 @@ External USGS, NASA EONET, and NWS feeds remain available from the dashboard but
 
 ## Operator search
 
-The dashboard's search box and each incident's "Nearby" panel are backed by [Typesense](https://typesense.org) when `TYPESENSE_HOST` and `TYPESENSE_API_KEY` are set: typo-tolerant federated search across incidents, evidence, public submissions, and the audit log in one request, plus native geopoint radius search for "what else is near this incident" reusing the lat/lon every report already carries. Typesense is optional — without credentials, `/api/search` falls back to an in-memory substring filter and haversine-distance sort over the same data, so the feature degrades instead of breaking. Every mutation debounces a full reindex (`lib/server/search.ts`) so Typesense never drifts from the SQLite/Supabase source of truth it's built from.
+The dashboard's search box and each incident's "Nearby" panel are backed by [Typesense](https://typesense.org) when `TYPESENSE_HOST` and `TYPESENSE_API_KEY` are set: typo-tolerant federated search across incidents, evidence, public submissions, and the audit log in one request, plus native geopoint radius search for "what else is near this incident" reusing the lat/lon every report already carries. Typesense is optional — without credentials, `/api/search` falls back to an in-memory substring filter and haversine-distance sort over the same data, so the feature degrades instead of breaking. Every mutation debounces a tenant-scoped reindex (`lib/server/search.ts`) so one workspace never deletes another workspace’s records.
+
+## Campus workspaces
+
+- `/report/uw` routes public reports to UW Seattle.
+- `/report/seattleu` routes public reports to the Seattle University pilot workspace. It resolves all 48 official Seattle U and Cornish facilities to canonical campus locations.
+- Create `admin-seattleu@mosaic.test` in **Supabase Authentication → Users**, set `app_metadata.mosaic_role` to `admin`, then run the Seattle U migration. The email membership is included in the migration; Supabase Auth users cannot be created by SQL migrations.
+
+Seattle U’s workspace is a training/pilot configuration. Its campus inventory is visibly simulated, and facility entrance guidance remains pending campus validation.
 
 Operators can also triage the "Needs review" queue by keyboard: `j`/`k` to move the selection, `a` to approve using MOSAIC's existing extraction as-is, `r` to reject with a logged reason. Approving falls back to a message asking the operator to open the full review panel if a field (usually location) still needs a manual fix.
 

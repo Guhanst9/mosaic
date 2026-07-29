@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSupabaseAdmin, hasSupabaseAuth } from "./supabase";
-import { DEFAULT_WORKSPACE_ID, UW_WORKSPACE_ID, workspaceConfig } from "../workspaces";
+import { DEFAULT_WORKSPACE_ID, SEATTLEU_WORKSPACE_ID, UW_WORKSPACE_ID, workspaceConfig } from "../workspaces";
 
 export const ADMIN_ROLE = "admin";
 
@@ -47,7 +47,10 @@ async function workspaceIdForOperator(userId: string, email: string) {
       // Migration may not be applied locally yet; use the demo-account fallback below.
     }
   }
-  return email.toLowerCase() === "admin-uw@mosaic.test" ? UW_WORKSPACE_ID : DEFAULT_WORKSPACE_ID;
+  const normalizedEmail = email.toLowerCase();
+  if (normalizedEmail === "admin-uw@mosaic.test") return UW_WORKSPACE_ID;
+  if (normalizedEmail === "admin-seattleu@mosaic.test") return SEATTLEU_WORKSPACE_ID;
+  return DEFAULT_WORKSPACE_ID;
 }
 
 /**

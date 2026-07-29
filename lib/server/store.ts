@@ -2,9 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import type { RuntimeState } from "../server-types";
 import { ingest } from "./engine";
-import { scheduleReindex } from "./search";
+import { reindexAll } from "./search";
 import { assertProductionPersistence, getSupabaseAdmin, hasSupabase } from "./supabase";
-import { DEFAULT_WORKSPACE_ID, normalizeWorkspaceId, uwInitialState, type WorkspaceId } from "../workspaces";
+import { DEFAULT_WORKSPACE_ID, KNOWN_WORKSPACE_IDS, normalizeWorkspaceId, workspaceInitialState, type WorkspaceId } from "../workspaces";
 
 const databasePath = process.env.MOSAIC_DATABASE_PATH || path.join(process.cwd(), "data", "mosaic.sqlite");
 
@@ -74,8 +74,7 @@ export const emptyState = (workspaceId: string = DEFAULT_WORKSPACE_ID): RuntimeS
   ]
   };
 
-  if (normalizeWorkspaceId(workspaceId) !== "uw-seattle") return base;
-  const { state: seeded, seedReports } = uwInitialState(base);
+  const { state: seeded, seedReports } = workspaceInitialState(base, workspaceId);
   for (const item of seedReports) {
     try {
       ingest(seeded, item);
@@ -257,7 +256,12 @@ export function mutateState<T>(workspaceIdOrMutation: string | ((state: RuntimeS
     const state = await readState(workspaceId);
     const result = await mutation(state);
     await writeState(workspaceId, state);
-    scheduleReindex(state, workspaceId);
+    // Index before the request completes. A setTimeout-based debounce is not
+    // durable in a serverless function: the runtime can stop before it fires,
+    // leaving a newly submitted report invisible to typo-tolerant search.
+    // reindexAll catches its own Typesense errors, so persistence remains the
+    // source of truth even if search is temporarily unavailable.
+    await reindexAll(state, workspaceId);
     return result;
   });
   queue = operation.then(() => undefined, () => undefined);
@@ -265,7 +269,7 @@ export function mutateState<T>(workspaceIdOrMutation: string | ((state: RuntimeS
 }
 
 export async function workspaceIdForSubmission(id: string) {
-  for (const workspaceId of ["default", "uw-seattle"] as const) {
+  for (const workspaceId of KNOWN_WORKSPACE_IDS) {
     const state = await readState(workspaceId);
     if (state.submissions.some(item => item.id === id)) return workspaceId;
   }

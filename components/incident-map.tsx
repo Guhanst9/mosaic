@@ -4,7 +4,7 @@ import L from "leaflet";
 import { useEffect, useRef } from "react";
 import type { IntakeSubmission, WorkspaceConfig } from "@/lib/server-types";
 import type { Incident, Report } from "@/lib/types";
-import { UW_WORKSPACE_ID, uwFacilities } from "@/lib/workspaces";
+import { facilitiesForWorkspace, isCampusWorkspace, SEATTLEU_WORKSPACE_ID, type FacilityRecord } from "@/lib/workspaces";
 
 export interface MapLayers {
   reports: boolean;
@@ -27,6 +27,8 @@ interface IncidentMapProps {
   onSelectIncident: (id: string) => void;
   onSelectReport: (report: Report) => void;
   onRespond: (id: string) => void;
+  focusedFacilityId?: string;
+  onSelectFacility?: (facilityId: string) => void;
   workspace?: WorkspaceConfig;
 }
 
@@ -45,6 +47,69 @@ function prefersReducedMotion() {
 function cssToken(name: string, fallback: string) {
   if (typeof window === "undefined") return fallback;
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+}
+
+type MappableFacility = FacilityRecord & {
+  footprint?:
+    | { type: "Polygon"; coordinates: [number, number][][] }
+    | { type: "MultiPolygon"; coordinates: [number, number][][][] };
+  category?: "academic" | "residential" | "recreation" | "administrative";
+  campusArea?: "first-hill" | "cornish-main" | "seattle-center";
+};
+
+function titleCase(value: string) {
+  return value
+    .split("-")
+    .map(part => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+function facilityBounds(workspaceId: string) {
+  const bounds = L.latLngBounds([]);
+  for (const facility of facilitiesForWorkspace(workspaceId) as MappableFacility[]) {
+    if (!facility.footprint) continue;
+    const geometry = L.geoJSON(facility.footprint as Parameters<typeof L.geoJSON>[0]);
+    const geometryBounds = geometry.getBounds();
+    if (geometryBounds.isValid()) bounds.extend(geometryBounds);
+  }
+  return bounds;
+}
+
+function focusCampus(map: L.Map, workspace: WorkspaceConfig, animate: boolean) {
+  if (workspace.id !== SEATTLEU_WORKSPACE_ID) {
+    map.flyTo(workspace.map.center, workspace.map.zoom, { duration: animate ? 0.65 : 0 });
+    return;
+  }
+
+  const bounds = facilityBounds(workspace.id);
+  if (!bounds.isValid()) {
+    map.flyTo(workspace.map.center, workspace.map.zoom, { duration: animate ? 0.65 : 0 });
+    return;
+  }
+
+  const options: L.FitBoundsOptions = {
+    paddingTopLeft: [48, 72],
+    paddingBottomRight: [48, 48],
+    maxZoom: 16,
+    animate
+  };
+  if (animate) map.flyToBounds(bounds, { ...options, duration: 0.65 });
+  else map.fitBounds(bounds, options);
+}
+
+function facilityPopup(facility: MappableFacility) {
+  const category = titleCase(facility.category || "campus building");
+  const campusArea = titleCase(facility.campusArea || "first-hill");
+  return `
+    <article class="seattleu-building-card">
+      <header>
+        <b>${escapeHtml(facility.code)}</b>
+        <span>${escapeHtml(campusArea)}</span>
+      </header>
+      <strong>${escapeHtml(facility.name)}</strong>
+      <small>${escapeHtml(category)}</small>
+    </article>
+  `;
 }
 
 function incidentIcon(incident: Incident, selected: boolean, showLabel: boolean, respondStatus?: RespondStatus, campus = false) {
@@ -93,6 +158,8 @@ export default function IncidentMap({
   onSelectIncident,
   onSelectReport,
   onRespond,
+  focusedFacilityId,
+  onSelectFacility,
   workspace
 }: IncidentMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -111,6 +178,9 @@ export default function IncidentMap({
     });
     L.control.zoom({ position: "bottomright" }).addTo(map);
     L.tileLayer(TILE_URL, { attribution: TILE_ATTRIBUTION, subdomains: "abcd", maxZoom: 19 }).addTo(map);
+    const facilityPane = map.createPane("facilityBuildings");
+    facilityPane.style.zIndex = "330";
+    facilityPane.style.pointerEvents = "auto";
     overlayRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
     return () => {
@@ -122,7 +192,13 @@ export default function IncidentMap({
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || workspace?.id !== UW_WORKSPACE_ID) return;
+    if (!map || workspace?.id !== SEATTLEU_WORKSPACE_ID) return;
+    focusCampus(map, workspace, false);
+  }, [workspace]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !workspace?.directoryEnabled) return;
     const Control = L.Control.extend({
       options: { position: "topright" },
       onAdd: () => {
@@ -130,7 +206,7 @@ export default function IncidentMap({
         button.type = "button";
         button.textContent = "Return to campus";
         L.DomEvent.disableClickPropagation(button);
-        L.DomEvent.on(button, "click", () => map.flyTo(workspace.map.center, workspace.map.zoom, { duration: prefersReducedMotion() ? 0 : 0.65 }));
+        L.DomEvent.on(button, "click", () => focusCampus(map, workspace, !prefersReducedMotion()));
         return button;
       }
     });
@@ -187,11 +263,67 @@ export default function IncidentMap({
       overlay.addLayer(marker);
     }
 
-    if (workspace?.id === UW_WORKSPACE_ID) {
+    if (workspace?.directoryEnabled) {
       const selectedIncident = incidents.find(item => item.id === selectedId);
-      const selectedFacilityId = selectedIncident?.locationDetails?.facilityId;
-      if (layers.facilities || selectedFacilityId) {
-        for (const facility of uwFacilities) {
+      const selectedFacilityId = focusedFacilityId || selectedIncident?.locationDetails?.facilityId;
+      const facilities = facilitiesForWorkspace(workspace.id) as MappableFacility[];
+      if (workspace.id === SEATTLEU_WORKSPACE_ID) {
+        if (layers.facilities || selectedFacilityId) {
+          for (const facility of facilities) {
+            if (!facility.footprint || (!layers.facilities && facility.id !== selectedFacilityId)) continue;
+            const selected = facility.id === selectedFacilityId;
+            const restingStyle: L.PathOptions = {
+              pane: "facilityBuildings",
+              className: `seattleu-building-footprint${selected ? " is-selected" : ""}`,
+              color: selected ? "#780000" : "#8f1010",
+              weight: selected ? 3 : 1.5,
+              opacity: selected ? 1 : 0.82,
+              fillColor: selected ? "#aa0000" : "#c8232c",
+              fillOpacity: selected ? 0.48 : 0.24
+            };
+            const hoverStyle: L.PathOptions = {
+              ...restingStyle,
+              color: "#780000",
+              weight: selected ? 3.5 : 2.5,
+              opacity: 1,
+              fillOpacity: selected ? 0.55 : 0.4
+            };
+            const footprint = L.geoJSON(facility.footprint as Parameters<typeof L.geoJSON>[0], {
+              pane: "facilityBuildings",
+              style: restingStyle,
+              onEachFeature: (_feature, path) => {
+                const buildingPath = path as L.Path;
+                buildingPath.bindPopup(facilityPopup(facility), {
+                  className: "seattleu-facility-popup",
+                  closeButton: true,
+                  maxWidth: 260
+                });
+                buildingPath.on("mouseover", () => buildingPath.setStyle(hoverStyle));
+                buildingPath.on("mouseout", () => buildingPath.setStyle(restingStyle));
+                buildingPath.on("click", () => onSelectFacility?.(facility.id));
+                buildingPath.on("add", () => {
+                  const element = buildingPath.getElement();
+                  if (!element) return;
+                  if (selected) buildingPath.bringToFront();
+                  element.setAttribute("tabindex", "0");
+                  element.setAttribute("role", "button");
+                  element.setAttribute("aria-label", `${facility.name}, ${titleCase(facility.category || "campus building")}`);
+                  element.addEventListener("keydown", event => {
+                    const keyEvent = event as KeyboardEvent;
+                    if (keyEvent.key !== "Enter" && keyEvent.key !== " ") return;
+                    event.preventDefault();
+                    buildingPath.openPopup();
+                    onSelectFacility?.(facility.id);
+                  });
+                  if (facility.id === focusedFacilityId) requestAnimationFrame(() => buildingPath.openPopup());
+                });
+              }
+            });
+            overlay.addLayer(footprint);
+          }
+        }
+      } else if (layers.facilities || selectedFacilityId) {
+        for (const facility of facilities) {
           if (!layers.facilities && facility.id !== selectedFacilityId) continue;
           const marker = L.marker([facility.lat, facility.lon], {
             icon: facilityIcon(facility.name, facility.code, facility.id === selectedFacilityId),
@@ -201,7 +333,7 @@ export default function IncidentMap({
         }
       }
       if (layers.entrances || selectedFacilityId) {
-        for (const facility of uwFacilities) {
+        for (const facility of facilities) {
           if (!layers.entrances && facility.id !== selectedFacilityId) continue;
           for (const entrance of facility.entrances) {
             const marker = L.marker([entrance.lat, entrance.lon], {
@@ -241,7 +373,7 @@ export default function IncidentMap({
       }
       const isSelected = incident.id === selectedId;
       const marker = L.marker([incident.lat, incident.lon], {
-        icon: incidentIcon(incident, isSelected, layers.labels || isSelected, isSelected ? respondStatus : undefined, workspace?.id === UW_WORKSPACE_ID),
+        icon: incidentIcon(incident, isSelected, layers.labels || isSelected, isSelected ? respondStatus : undefined, isCampusWorkspace(workspace?.id)),
         keyboard: true,
         alt: `Incident ${incident.id}: ${incident.title}`
       });
@@ -259,7 +391,19 @@ export default function IncidentMap({
       }
       overlay.addLayer(marker);
     }
-  }, [reports, incidents, selectedId, highlightedReportId, highlightedSubmission, layers, respondStatus, onSelectIncident, onSelectReport, onRespond, workspace?.id]);
+  }, [reports, incidents, selectedId, highlightedReportId, highlightedSubmission, layers, respondStatus, onSelectIncident, onSelectReport, onRespond, focusedFacilityId, onSelectFacility, workspace?.id]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || workspace?.id !== SEATTLEU_WORKSPACE_ID || !focusedFacilityId) return;
+    const facility = (facilitiesForWorkspace(workspace.id) as MappableFacility[]).find(item => item.id === focusedFacilityId);
+    if (!facility?.footprint) return;
+    const bounds = L.geoJSON(facility.footprint as Parameters<typeof L.geoJSON>[0]).getBounds();
+    if (!bounds.isValid()) return;
+    const options: L.FitBoundsOptions = { padding: [72, 72], maxZoom: 18 };
+    if (prefersReducedMotion()) map.fitBounds(bounds, options);
+    else map.flyToBounds(bounds, { ...options, duration: 0.65 });
+  }, [focusedFacilityId, workspace?.id]);
 
   // Fly to an incident when the selection changes (queue click, search hit, feed jump).
   useEffect(() => {
@@ -268,7 +412,7 @@ export default function IncidentMap({
     const incident = incidents.find(i => i.id === selectedId);
     if (!incident) return;
     flownRef.current = selectedId;
-    const zoom = Math.max(map.getZoom(), workspace?.id === UW_WORKSPACE_ID ? 17 : 6);
+    const zoom = Math.max(map.getZoom(), isCampusWorkspace(workspace?.id) ? 17 : 6);
     if (prefersReducedMotion()) map.setView([incident.lat, incident.lon], zoom);
     else map.flyTo([incident.lat, incident.lon], zoom, { duration: 0.8 });
   }, [selectedId, incidents, workspace?.id]);
@@ -281,10 +425,10 @@ export default function IncidentMap({
     const incident = incidents.find(item => item.id === selectedId);
     if (!report || !incident) return;
     const bounds = L.latLngBounds([[report.lat, report.lon], [incident.lat, incident.lon]]);
-    const options = { padding: [70, 70] as [number, number], maxZoom: 11 };
+    const options = { padding: [70, 70] as [number, number], maxZoom: isCampusWorkspace(workspace?.id) ? 17 : 11 };
     if (prefersReducedMotion()) map.fitBounds(bounds, options);
     else map.flyToBounds(bounds, { ...options, duration: 0.65 });
-  }, [highlightedReportId, selectedId, reports, incidents]);
+  }, [highlightedReportId, selectedId, reports, incidents, workspace?.id]);
 
   // Raw submissions that need review may not have an incident yet; pan to the
   // submission point so operators see the location before editing fields.

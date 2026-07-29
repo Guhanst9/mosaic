@@ -1,9 +1,11 @@
 import type { RuntimeState, WorkspaceConfig } from "./server-types";
 import type { Incident, IncidentType, LocationDetails, Report } from "./types";
+import seattleuBuildingSnapshot from "../data/seattleu-buildings.json";
 
 export const DEFAULT_WORKSPACE_ID = "default";
 export const UW_WORKSPACE_ID = "uw-seattle";
-export const KNOWN_WORKSPACE_IDS = [DEFAULT_WORKSPACE_ID, UW_WORKSPACE_ID] as const;
+export const SEATTLEU_WORKSPACE_ID = "seattleu-first-hill";
+export const KNOWN_WORKSPACE_IDS = [DEFAULT_WORKSPACE_ID, UW_WORKSPACE_ID, SEATTLEU_WORKSPACE_ID] as const;
 export type WorkspaceId = typeof KNOWN_WORKSPACE_IDS[number];
 
 export interface FacilityEntrance {
@@ -29,6 +31,24 @@ export interface FacilityRecord {
   labelOffset?: [number, number];
   aliases: string[];
   entrances: FacilityEntrance[];
+  footprint?: FacilityFootprint;
+  category?: FacilityCategory;
+  campusArea?: CampusArea;
+  source?: FacilitySourceMetadata;
+}
+
+export type FacilityFootprint =
+  | { type: "Polygon"; coordinates: [number, number][][] }
+  | { type: "MultiPolygon"; coordinates: [number, number][][][] };
+
+export type FacilityCategory = "academic" | "residential" | "recreation" | "administrative";
+export type CampusArea = "first-hill" | "cornish-main" | "seattle-center";
+
+export interface FacilitySourceMetadata {
+  url: string;
+  retrievedAt: string;
+  etag?: string | null;
+  lastModified?: string | null;
 }
 
 export const workspaceConfigs: Record<WorkspaceId, WorkspaceConfig> = {
@@ -51,7 +71,36 @@ export const workspaceConfigs: Record<WorkspaceId, WorkspaceConfig> = {
     theme: { accent: "#4b2e83", accentDeep: "#35205f", accentSoft: "#f2eefb" },
     map: { center: [47.6547, -122.3067], zoom: 16, minZoom: 13 },
     directoryEnabled: true,
-    externalFeedsDefault: false
+    externalFeedsDefault: false,
+    campus: {
+      reportPath: "/report/uw",
+      loginPath: "/login",
+      bounds: { south: 47.646, west: -122.3145, north: 47.661, east: -122.299 }
+    }
+  },
+  [SEATTLEU_WORKSPACE_ID]: {
+    id: SEATTLEU_WORKSPACE_ID,
+    slug: SEATTLEU_WORKSPACE_ID,
+    name: "Seattle University Campus Safety",
+    shortName: "Seattle University",
+    cssClass: "workspace-seattleu",
+    theme: { accent: "#AA0000", accentDeep: "#780000", accentSoft: "#faecec" },
+    map: { center: [47.6161, -122.3314], zoom: 13, minZoom: 11 },
+    directoryEnabled: true,
+    externalFeedsDefault: false,
+    campus: {
+      reportPath: "/report/seattleu",
+      loginPath: "/login/seattleu",
+      emergencyContact: "Seattle U Public Safety",
+      emergencyPhone: "206-296-5911",
+      bounds: { south: 47.6054, west: -122.3545, north: 47.626, east: -122.3088 },
+      areas: [
+        { id: "first-hill", label: "First Hill", bounds: { south: 47.6054, west: -122.3212, north: 47.6128, east: -122.3088 } },
+        { id: "cornish-main", label: "Cornish Main Campus", bounds: { south: 47.6162, west: -122.3368, north: 47.6186, east: -122.3336 } },
+        { id: "seattle-center", label: "Seattle Center", bounds: { south: 47.6234, west: -122.3537, north: 47.6257, east: -122.3519 } }
+      ],
+      initialBounds: { south: 47.6054, west: -122.3545, north: 47.626, east: -122.3088 }
+    }
   }
 };
 
@@ -244,14 +293,55 @@ export const uwFacilities: FacilityRecord[] = [
   }
 ];
 
-const allFacilityAliases = uwFacilities.flatMap(facility => [
-  facility.name,
-  facility.code,
-  ...facility.aliases
-].map(alias => ({ facility, alias: alias.toLowerCase() })));
+type SeattleuBuildingFeature = {
+  properties: {
+    id: string;
+    name: string;
+    abbreviation: string;
+    category: FacilityCategory;
+    campusArea: CampusArea;
+    address: string;
+    aliases: string[];
+    priority: boolean;
+    centroid: [number, number];
+  };
+  geometry: FacilityFootprint;
+};
+
+const seattleuSnapshot = seattleuBuildingSnapshot as unknown as {
+  source: FacilitySourceMetadata;
+  features: SeattleuBuildingFeature[];
+};
+
+/**
+ * Official Seattle University building footprints, checked in as a generated
+ * snapshot so the command center does not depend on the campus map being online.
+ * Run `pnpm sync:seattleu-buildings` to refresh it from the official KML source.
+ */
+export const seattleuFacilities: FacilityRecord[] = seattleuSnapshot.features.map(feature => ({
+  id: feature.properties.id,
+  name: feature.properties.name,
+  code: feature.properties.abbreviation,
+  address: feature.properties.address,
+  lon: feature.properties.centroid[0],
+  lat: feature.properties.centroid[1],
+  priority: feature.properties.priority,
+  aliases: feature.properties.aliases,
+  entrances: [],
+  footprint: feature.geometry,
+  category: feature.properties.category,
+  campusArea: feature.properties.campusArea,
+  source: seattleuSnapshot.source
+}));
+
+const allFacilityAliases = (facilities: FacilityRecord[]) => facilities.flatMap(facility => [
+  { alias: facility.name, exact: false },
+  { alias: facility.code, exact: true },
+  ...facility.aliases.map(alias => ({ alias, exact: alias.length <= 4 }))
+].map(item => ({ facility, alias: item.alias.toLowerCase(), exact: item.exact })));
 
 export function normalizeWorkspaceId(id?: string | null): WorkspaceId {
-  return id === UW_WORKSPACE_ID ? UW_WORKSPACE_ID : DEFAULT_WORKSPACE_ID;
+  return KNOWN_WORKSPACE_IDS.includes(id as WorkspaceId) ? id as WorkspaceId : DEFAULT_WORKSPACE_ID;
 }
 
 export function workspaceConfig(id?: string | null) {
@@ -259,24 +349,49 @@ export function workspaceConfig(id?: string | null) {
 }
 
 export function workspaceIdForSlug(slug?: string | null) {
-  return slug === UW_WORKSPACE_ID ? UW_WORKSPACE_ID : DEFAULT_WORKSPACE_ID;
+  return normalizeWorkspaceId(slug);
+}
+
+export function isCampusWorkspace(id?: string | null) {
+  return workspaceConfig(id).directoryEnabled;
+}
+
+export function facilitiesForWorkspace(id?: string | null): FacilityRecord[] {
+  const workspaceId = normalizeWorkspaceId(id);
+  if (workspaceId === UW_WORKSPACE_ID) return uwFacilities;
+  if (workspaceId === SEATTLEU_WORKSPACE_ID) return seattleuFacilities;
+  return [];
+}
+
+export function isOnCampus(workspaceIdInput: string | null | undefined, lat?: number, lon?: number) {
+  const campus = workspaceConfig(workspaceIdInput).campus;
+  if (!campus || !Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+  const areas = campus.areas?.length ? campus.areas.map(area => area.bounds) : [campus.bounds];
+  return areas.some(bounds =>
+    lat! >= bounds.south && lat! <= bounds.north && lon! >= bounds.west && lon! <= bounds.east
+  );
 }
 
 export function isOnUwCampus(lat?: number, lon?: number) {
-  return Number.isFinite(lat) && Number.isFinite(lon) &&
-    lat! >= 47.646 && lat! <= 47.661 &&
-    lon! >= -122.3145 && lon! <= -122.299;
+  return isOnCampus(UW_WORKSPACE_ID, lat, lon);
 }
 
-export function detectUwFacility(text?: string | null) {
+export function detectFacility(workspaceIdInput: string | null | undefined, text?: string | null) {
   const normalized = (text || "").toLowerCase();
   if (!normalized) return null;
-  return allFacilityAliases
-    .filter(item => normalized.includes(item.alias))
+  return allFacilityAliases(facilitiesForWorkspace(workspaceIdInput))
+    .filter(item => item.exact
+      ? normalized.split(/[^a-z0-9]+/).includes(item.alias)
+      : normalized.includes(item.alias))
     .sort((a, b) => b.alias.length - a.alias.length)[0] ?? null;
 }
 
-export function locationDetailsForUwFacility(
+export function detectUwFacility(text?: string | null) {
+  return detectFacility(UW_WORKSPACE_ID, text);
+}
+
+export function locationDetailsForFacility(
+  workspaceIdInput: string | null | undefined,
   facility: FacilityRecord,
   input: {
     rawText?: string;
@@ -290,6 +405,8 @@ export function locationDetailsForUwFacility(
     previous?: LocationDetails;
   } = {}
 ): LocationDetails {
+  const workspaceId = normalizeWorkspaceId(workspaceIdInput);
+  const workspace = workspaceConfig(workspaceId);
   const rawText = input.rawText || "";
   const warnings: string[] = [];
   const accessProblems = [...(input.accessProblems || [])];
@@ -304,12 +421,12 @@ export function locationDetailsForUwFacility(
 
   if (!floor) warnings.push("Floor missing");
   if (!room) warnings.push("Room missing");
-  if (input.lat !== undefined && input.lon !== undefined && isOnUwCampus(input.lat, input.lon)) {
+  if (input.lat !== undefined && input.lon !== undefined) {
     const tooFar = Math.hypot((input.lat - facility.lat) * 111_000, (input.lon - facility.lon) * 74_000) > 350;
     if (tooFar) warnings.push("Device and reported locations conflict");
   }
-  if (input.lat !== undefined && input.lon !== undefined && !isOnUwCampus(input.lat, input.lon)) {
-    warnings.push("Coordinates are outside the UW Seattle workspace");
+  if (input.lat !== undefined && input.lon !== undefined && !isOnCampus(workspaceId, input.lat, input.lon)) {
+    warnings.push(`Coordinates are outside the ${workspace.shortName} workspace`);
   }
   if (blocked) {
     warnings.push("Reporter says an entrance or route may be blocked");
@@ -317,15 +434,15 @@ export function locationDetailsForUwFacility(
   }
 
   return {
-    workspaceId: UW_WORKSPACE_ID,
-    campusId: "uw-seattle",
+    workspaceId,
+    campusId: workspace.slug,
     facilityId: facility.id,
     facilityName: facility.name,
     facilityCode: facility.code,
     floor,
     room,
-    entranceId: entrance.id,
-    entranceName: entrance.name,
+    entranceId: entrance?.id,
+    entranceName: entrance?.name,
     rawText,
     matchedAlias: input.matchedAlias,
     displayAddress: facility.address,
@@ -335,10 +452,14 @@ export function locationDetailsForUwFacility(
     precision: room ? "ROOM" : floor ? "FLOOR" : "BUILDING",
     warnings,
     accessProblems,
-    approachRoad: entrance.road,
-    approachNote: entrance.approachNote,
-    accessibilityNote: entrance.accessibilityNote
+    approachRoad: entrance?.road,
+    approachNote: entrance?.approachNote || (facility.entrances.length ? undefined : "Entrance guidance pending campus validation"),
+    accessibilityNote: entrance?.accessibilityNote
   };
+}
+
+export function locationDetailsForUwFacility(facility: FacilityRecord, input: Parameters<typeof locationDetailsForFacility>[2] = {}) {
+  return locationDetailsForFacility(UW_WORKSPACE_ID, facility, input);
 }
 
 function extractFloor(text: string) {
@@ -352,6 +473,7 @@ function extractRoom(text: string) {
 
 export function resolveLocationDetails(input: {
   workspaceId?: string;
+  facilityId?: string;
   text?: string;
   locationText?: string;
   lat?: number;
@@ -360,22 +482,24 @@ export function resolveLocationDetails(input: {
   previous?: LocationDetails;
 }): LocationDetails | undefined {
   const workspaceId = normalizeWorkspaceId(input.workspaceId);
-  if (workspaceId !== UW_WORKSPACE_ID) return input.previous;
+  if (!isCampusWorkspace(workspaceId)) return input.previous;
+  const workspace = workspaceConfig(workspaceId);
   const rawText = [input.locationText, input.text].filter(Boolean).join(" ").trim();
-  const match = detectUwFacility(rawText);
+  const selectedFacility = input.facilityId ? facilitiesForWorkspace(workspaceId).find(item => item.id === input.facilityId) : undefined;
+  const match = selectedFacility ? { facility: selectedFacility, alias: "Reporter-selected campus facility" } : detectFacility(workspaceId, rawText);
   const warnings: string[] = [];
   const accessProblems = [...(input.accessProblems || [])];
   const blocked = rawText.match(/\b(blocked|closed|cannot enter|can't enter|no access|inaccessible)\b/i);
   if (blocked) warnings.push("Reporter says an entrance or route may be blocked");
 
   if (!match) {
-    const outsideCampus = input.lat !== undefined && input.lon !== undefined && !isOnUwCampus(input.lat, input.lon);
+    const outsideCampus = input.lat !== undefined && input.lon !== undefined && !isOnCampus(workspaceId, input.lat, input.lon);
     if (outsideCampus) {
-      warnings.push("Coordinates are outside the UW Seattle workspace");
+      warnings.push(`Coordinates are outside the ${workspace.shortName} workspace`);
     }
     return {
       workspaceId,
-      campusId: "uw-seattle",
+      campusId: workspace.slug,
       rawText,
       lat: outsideCampus ? undefined : input.lat,
       lon: outsideCampus ? undefined : input.lon,
@@ -386,7 +510,7 @@ export function resolveLocationDetails(input: {
     };
   }
 
-  return locationDetailsForUwFacility(match.facility, {
+  return locationDetailsForFacility(workspaceId, match.facility, {
     rawText,
     matchedAlias: match.alias,
     lat: input.lat,
@@ -397,10 +521,30 @@ export function resolveLocationDetails(input: {
 }
 
 export function inferWorkspaceForPublicReport(input: { workspaceSlug?: string; text?: string; locationText?: string; lat?: number; lon?: number }) {
-  if (input.workspaceSlug === UW_WORKSPACE_ID) return UW_WORKSPACE_ID;
-  if (isOnUwCampus(input.lat, input.lon)) return UW_WORKSPACE_ID;
-  if (detectUwFacility([input.text, input.locationText].filter(Boolean).join(" "))) return UW_WORKSPACE_ID;
+  if (input.workspaceSlug && isCampusWorkspace(input.workspaceSlug)) return normalizeWorkspaceId(input.workspaceSlug);
+  const text = [input.text, input.locationText].filter(Boolean).join(" ");
+  for (const workspaceId of [UW_WORKSPACE_ID, SEATTLEU_WORKSPACE_ID] as const) {
+    if (isOnCampus(workspaceId, input.lat, input.lon) || detectFacility(workspaceId, text)) return workspaceId;
+  }
   return DEFAULT_WORKSPACE_ID;
+}
+
+/** Maps dedicated campus SMS numbers first. A shared number only enters a campus
+ * workspace when its facility reference is unambiguous; otherwise it stays in
+ * the default review queue instead of guessing a tenant. */
+export function inferWorkspaceForInboundSms(input: { to?: string; text?: string }) {
+  const normalizedTo = (input.to || "").replace(/[^+\d]/g, "");
+  const configured = [
+    [UW_WORKSPACE_ID, process.env.TWILIO_UW_FROM_NUMBER],
+    [SEATTLEU_WORKSPACE_ID, process.env.TWILIO_SEATTLEU_FROM_NUMBER]
+  ] as const;
+  const direct = configured.find(([, number]) => number && number.replace(/[^+\d]/g, "") === normalizedTo);
+  if (direct) return direct[0];
+
+  const text = input.text || "";
+  const matches = [UW_WORKSPACE_ID, SEATTLEU_WORKSPACE_ID]
+    .filter(workspaceId => Boolean(detectFacility(workspaceId, text)));
+  return matches.length === 1 ? matches[0]! : DEFAULT_WORKSPACE_ID;
 }
 
 function report(partial: Partial<Report> & Pick<Report, "id" | "reportedAt" | "kind" | "original" | "translated" | "type" | "location" | "landmark" | "lat" | "lon">): Report {
@@ -408,7 +552,7 @@ function report(partial: Partial<Report> & Pick<Report, "id" | "reportedAt" | "k
     language: "English",
     incidentId: "",
     confidence: 0,
-    contribution: "Seeded UW campus report.",
+    contribution: "Seeded campus training report.",
     status: "unverified",
     source: "PUBLIC WEB",
     time: new Intl.DateTimeFormat("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(partial.reportedAt)),
@@ -507,4 +651,71 @@ export function uwInitialState(base: RuntimeState): { state: RuntimeState; seedR
     })
   ];
   return { state, seedReports };
+}
+
+export function seattleuInitialState(base: RuntimeState): { state: RuntimeState; seedReports: Report[] } {
+  const state: RuntimeState = {
+    ...base,
+    resources: [
+      { type: "seattleu_public_safety_patrol", total: 3, available: 3 },
+      { type: "seattleu_dispatch", total: 1, available: 1 },
+      { type: "seattleu_first_aid_aed", total: 2, available: 2 },
+      { type: "seattleu_facilities", total: 2, available: 2 },
+      { type: "seattleu_residence_life", total: 2, available: 2 },
+      { type: "seattleu_emergency_communications", total: 1, available: 1 },
+      { type: "seattleu_fire_ems_coordination", total: 2, available: 2 }
+    ]
+  };
+  const createdAt = new Date("2026-07-28T16:00:00.000Z");
+  const details = (text: string, facilityId: string) => resolveLocationDetails({
+    workspaceId: SEATTLEU_WORKSPACE_ID,
+    text,
+    locationText: text,
+    facilityId
+  });
+  const seedReports = [
+    report({
+      id: "R-SU-SINE-001", reportedAt: createdAt.toISOString(), kind: "SMS",
+      original: "TRAINING SCENARIO: Light smoke reported near SINE 200. People are moving out of the hallway.",
+      translated: "TRAINING SCENARIO: Light smoke reported near SINE 200. People are leaving the hallway.",
+      type: "URBAN FIRE", location: "Jim and Janet Sinegal Center for Science and Innovation", landmark: "Sinegal Center",
+      lat: 47.61094, lon: -122.31598, hazards: ["Smoke"], locationDetails: details("SINE 200 smoke", "seattleu-sinegal")
+    }),
+    report({
+      id: "R-SU-LEML-001", reportedAt: new Date(createdAt.getTime() + 4 * 60000).toISOString(), kind: "PHOTO",
+      original: "TRAINING SCENARIO: Water is entering the lower level of Lemieux Library.",
+      translated: "TRAINING SCENARIO: Water is entering the lower level of Lemieux Library.",
+      type: "FLOOD", location: "Lemieux Library and McGoldrick Learning Commons", landmark: "Lemieux Library",
+      lat: 47.608851, lon: -122.318687, accessProblems: ["Lower-level access may be wet"], locationDetails: details("Lemieux Library lower level water", "seattleu-lemieux")
+    }),
+    report({
+      id: "R-SU-HAWK-001", reportedAt: new Date(createdAt.getTime() + 8 * 60000).toISOString(), kind: "VOICE",
+      original: "TRAINING SCENARIO: A person has collapsed near the Redhawk Center court.",
+      translated: "TRAINING SCENARIO: A person has collapsed near the Redhawk Center court.",
+      type: "RESCUE", location: "Redhawk Center", landmark: "Redhawk Center", victims: [1, 1],
+      lat: 47.607328, lon: -122.313907, fusionDecision: "REVIEW_REQUIRED", locationDetails: details("Redhawk Center medical rescue", "seattleu-redhawk")
+    }),
+    report({
+      id: "R-SU-BANN-001", reportedAt: new Date(createdAt.getTime() + 12 * 60000).toISOString(), kind: "FIELD",
+      original: "TRAINING SCENARIO: A chemical odor is reported in Bannan Science lab 210.",
+      translated: "TRAINING SCENARIO: A chemical odor is reported in Bannan Science lab 210.",
+      type: "HAZMAT", location: "Bannan Science Building", landmark: "Bannan Science Building",
+      lat: 47.609966, lon: -122.318397, hazards: ["Chemical odor"], locationDetails: details("BANN lab 210 chemical odor", "seattleu-bannan-science")
+    }),
+    report({
+      id: "R-SU-STCN-001", reportedAt: new Date(createdAt.getTime() + 16 * 60000).toISOString(), kind: "FIELD",
+      original: "TRAINING SCENARIO: Safety concern reported in the Student Center. Details still need confirmation.",
+      translated: "TRAINING SCENARIO: Safety concern reported in the Student Center. Details still need confirmation.",
+      type: "OTHER", location: "Student Center", landmark: "Student Center",
+      lat: 47.608336, lon: -122.318061, fusionDecision: "REVIEW_REQUIRED", locationDetails: details("Student Center safety concern", "seattleu-student-center")
+    })
+  ];
+  return { state, seedReports };
+}
+
+export function workspaceInitialState(base: RuntimeState, workspaceIdInput: string): { state: RuntimeState; seedReports: Report[] } {
+  const workspaceId = normalizeWorkspaceId(workspaceIdInput);
+  if (workspaceId === UW_WORKSPACE_ID) return uwInitialState(base);
+  if (workspaceId === SEATTLEU_WORKSPACE_ID) return seattleuInitialState(base);
+  return { state: base, seedReports: [] };
 }

@@ -1,5 +1,6 @@
 import "@fontsource-variable/inter";
 import "@fontsource-variable/jetbrains-mono";
+import "@fontsource-variable/montserrat";
 import "@fontsource-variable/space-grotesk";
 import "leaflet/dist/leaflet.css";
 import "./globals.css";

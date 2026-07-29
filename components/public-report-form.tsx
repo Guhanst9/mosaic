@@ -7,8 +7,24 @@ import { createBrowserSupabase } from "@/lib/supabase-browser";
 
 type Coordinates = { lat: number; lon: number };
 type UploadTarget = { slot: "photo" | "audio"; mode: "local" | "supabase"; path: string; token?: string; uploadUrl?: string };
+type CampusWorkspaceSlug = "uw-seattle" | "seattleu-first-hill";
+type FacilityOption = {
+  id: string;
+  name: string;
+  code: string;
+  address: string;
+  lat: number;
+  lon: number;
+  category?: string;
+  campusArea?: string;
+};
 
-export function PublicReportForm({ workspaceSlug, heading = "Report what is happening" }: { workspaceSlug?: "uw-seattle"; heading?: string }) {
+const workspaceCopy: Record<CampusWorkspaceSlug, { name: string; route: string }> = {
+  "uw-seattle": { name: "UW Seattle Campus Safety", route: "/report/uw" },
+  "seattleu-first-hill": { name: "Seattle University Campus Safety", route: "/report/seattleu" }
+};
+
+export function PublicReportForm({ workspaceSlug, heading = "Report what is happening" }: { workspaceSlug?: CampusWorkspaceSlug; heading?: string }) {
   const [text, setText] = useState("");
   const [location, setLocation] = useState("");
   const [phone, setPhone] = useState("");
@@ -26,6 +42,8 @@ export function PublicReportForm({ workspaceSlug, heading = "Report what is happ
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState("");
+  const [facilityId, setFacilityId] = useState("");
+  const [facilityResults, setFacilityResults] = useState<FacilityOption[]>([]);
   const recorder = useRef<MediaRecorder | undefined>(undefined);
   const stream = useRef<MediaStream | undefined>(undefined);
 
@@ -41,6 +59,24 @@ export function PublicReportForm({ workspaceSlug, heading = "Report what is happ
   useEffect(() => () => {
     stream.current?.getTracks().forEach(track => track.stop());
   }, []);
+
+  useEffect(() => {
+    if (!workspaceSlug || location.trim().length < 2) {
+      setFacilityResults([]);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/public-reports/facilities?workspace=${encodeURIComponent(workspaceSlug)}&q=${encodeURIComponent(location)}`, { signal: controller.signal });
+        const data = await response.json();
+        if (response.ok) setFacilityResults(data.facilities || []);
+      } catch {
+        // Autocomplete is an assistive enhancement. Typed locations still work.
+      }
+    }, 250);
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [location, workspaceSlug]);
 
   function findLocation() {
     if (!navigator.geolocation) return setError("Location sharing is not supported on this device. Type the location instead.");
@@ -179,7 +215,7 @@ export function PublicReportForm({ workspaceSlug, heading = "Report what is happ
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           text: text.trim(), voiceTranscript: originalTranscript.trim() || transcript.trim() || undefined,
-          workspaceSlug,
+          workspaceSlug, facilityId: facilityId || undefined,
           locationText: location.trim() || undefined, contactPhone: phone.replace(/[\s().-]/g, "") || undefined,
           lat: coords?.lat, lon: coords?.lon,
           media: files.map(({ slot, file }) => ({ slot, name: file.name, contentType: file.type, size: file.size }))
@@ -204,7 +240,7 @@ export function PublicReportForm({ workspaceSlug, heading = "Report what is happ
   }
 
   if (receipt) return (
-    <main className={["report-shell", workspaceSlug === "uw-seattle" && "report-shell-uw"].filter(Boolean).join(" ")}>
+    <main className={["report-shell", workspaceSlug === "uw-seattle" && "report-shell-uw", workspaceSlug === "seattleu-first-hill" && "report-shell-seattleu"].filter(Boolean).join(" ")}>
       <section className="report-card report-success" aria-live="polite">
         <span className="report-success-icon"><CheckCircle2 /></span>
         <p className="report-eyebrow">Report received</p>
@@ -214,30 +250,32 @@ export function PublicReportForm({ workspaceSlug, heading = "Report what is happ
         <p className="receipt-note">MOSAIC does not provide emergency dispatch. Use your receipt ID below to check status or add an update.</p>
         <div className="receipt-actions">
           <Link className="exit-report" href="/"><House />Exit to MOSAIC home</Link>
-          <Link href={workspaceSlug === "uw-seattle" ? "/report/uw" : "/report"} onClick={() => window.location.reload()}>Send another report</Link>
+          <Link href={workspaceSlug ? workspaceCopy[workspaceSlug].route : "/report"} onClick={() => window.location.reload()}>Send another report</Link>
         </div>
         <p className="receipt-status-link">
-          <Link href={`/report/status?id=${encodeURIComponent(receipt)}${workspaceSlug === "uw-seattle" ? "&workspace=uw-seattle" : ""}`}>Check status or add an update later</Link>
+          <Link href={`/report/status?id=${encodeURIComponent(receipt)}${workspaceSlug ? `&workspace=${encodeURIComponent(workspaceSlug)}` : ""}`}>Check status or add an update later</Link>
         </p>
       </section>
     </main>
   );
 
   return (
-    <main className={["report-shell", workspaceSlug === "uw-seattle" && "report-shell-uw"].filter(Boolean).join(" ")}>
+    <main className={["report-shell", workspaceSlug === "uw-seattle" && "report-shell-uw", workspaceSlug === "seattleu-first-hill" && "report-shell-seattleu"].filter(Boolean).join(" ")}>
       <header className="report-topbar">
         <Link href="/"><ArrowLeft /> MOSAIC</Link>
-        <span>{workspaceSlug === "uw-seattle" ? "UW Seattle Campus Safety" : "Public condition report"}</span>
+        <span>{workspaceSlug ? workspaceCopy[workspaceSlug].name : "Public condition report"}</span>
       </header>
       <section className="report-card">
         <div className="report-heading">
           <p className="report-eyebrow">Help the command center understand the scene</p>
           <h1>{heading}</h1>
           <p>Send only what you can safely observe. You can type, attach one photo, or record a voice note.</p>
+          {workspaceSlug === "seattleu-first-hill" && <p className="campus-emergency-strip"><b>Immediate danger?</b> Call 911 and Seattle U Public Safety at <a href="tel:+12062965911">206-296-5911</a>.</p>}
           {!workspaceSlug && (
-            <Link className="campus-report-link" href="/report/uw">
-              Reporting from UW Seattle? Use the campus reporting page.
-            </Link>
+            <div className="campus-report-links">
+              <Link className="campus-report-link" href="/report/uw">Reporting from UW Seattle? Use the campus reporting page.</Link>
+              <Link className="campus-report-link" href="/report/seattleu">Reporting from Seattle University? Use the campus reporting page.</Link>
+            </div>
           )}
         </div>
         <form onSubmit={submit}>
@@ -252,7 +290,16 @@ export function PublicReportForm({ workspaceSlug, heading = "Report what is happ
               <LocateFixed /><span>{locating ? "Finding your address…" : coords ? location || "Current location added" : "Use my current location"}</span>
             </button>
             <div className="field-divider"><span>or</span></div>
-            <input value={location} onChange={event => setLocation(event.target.value)} maxLength={300} placeholder="Address, cross street, or landmark" aria-label="Typed location" />
+            <div className="facility-autocomplete">
+              <input value={location} onChange={event => { setLocation(event.target.value); setFacilityId(""); }} maxLength={300} placeholder={workspaceSlug ? "Campus building, room, or landmark" : "Address, cross street, or landmark"} aria-label="Typed location" autoComplete="off" />
+              {workspaceSlug && facilityResults.length > 0 && !facilityId && (
+                <div className="facility-options" role="listbox" aria-label="Campus facilities">
+                  {facilityResults.map(facility => <button key={facility.id} type="button" role="option" onMouseDown={event => event.preventDefault()} onClick={() => {
+                    setFacilityId(facility.id); setLocation(`${facility.name} (${facility.code})`); setFacilityResults([]);
+                  }}><b>{facility.code}</b><span>{facility.name}<small>{[facility.address, facility.campusArea?.replaceAll("-", " ")].filter(Boolean).join(" · ")}</small></span></button>)}
+                </div>
+              )}
+            </div>
           </fieldset>
           <div className="media-grid">
             <label className="media-picker">

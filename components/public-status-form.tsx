@@ -57,7 +57,7 @@ export function PublicStatusForm() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Report not found");
       setStatus(data);
-      if (data.workspaceId === "uw-seattle") setWorkspace("uw-seattle");
+      if (data.workspaceId === "uw-seattle" || data.workspaceId === "seattleu-first-hill") setWorkspace(data.workspaceId);
     } catch (problem) {
       setStatus(null);
       setError(problem instanceof Error ? problem.message : "Report not found");
@@ -90,10 +90,10 @@ export function PublicStatusForm() {
   }
 
   return (
-    <main className={["report-shell", workspace === "uw-seattle" && "report-shell-uw"].filter(Boolean).join(" ")}>
+    <main className={["report-shell", workspace === "uw-seattle" && "report-shell-uw", workspace === "seattleu-first-hill" && "report-shell-seattleu"].filter(Boolean).join(" ")}>
       <header className="report-topbar">
-        <Link href={workspace === "uw-seattle" ? "/report/uw" : "/report"}><ArrowLeft /> Report</Link>
-        <span>{workspace === "uw-seattle" ? "UW Seattle report check" : "Check report status"}</span>
+        <Link href={workspace === "uw-seattle" ? "/report/uw" : workspace === "seattleu-first-hill" ? "/report/seattleu" : "/report"}><ArrowLeft /> Report</Link>
+        <span>{workspace === "uw-seattle" ? "UW Seattle report check" : workspace === "seattleu-first-hill" ? "Seattle U report check" : "Check report status"}</span>
       </header>
       <section className="report-card">
         <div className="report-heading">

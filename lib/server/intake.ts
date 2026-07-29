@@ -11,9 +11,9 @@ import { transcribeAudioBytes } from "./transcription";
 import { searchCampusFacility } from "./search";
 import {
   DEFAULT_WORKSPACE_ID,
-  UW_WORKSPACE_ID,
-  isOnUwCampus,
-  locationDetailsForUwFacility,
+  isCampusWorkspace,
+  isOnCampus,
+  locationDetailsForFacility,
   resolveLocationDetails
 } from "../workspaces";
 
@@ -55,21 +55,26 @@ async function waitForGeocoder() {
   lastGeocodeAt = Date.now();
 }
 
-export async function geocodeLocation(query: string, options: { uwOnly?: boolean } = {}) {
+export async function geocodeLocation(query: string, options: { workspaceId?: string; /** @deprecated use workspaceId */ uwOnly?: boolean } = {}) {
   const normalized = query.trim().toLowerCase();
   if (!normalized) return null;
-  const key = `${options.uwOnly ? "uw" : "global"}:${normalized}`;
+  const workspaceId = options.workspaceId || (options.uwOnly ? "uw-seattle" : undefined);
+  const campus = workspaceId && isCampusWorkspace(workspaceId);
+  const key = `${campus ? workspaceId : "global"}:${normalized}`;
   if (geocodeCache.has(key)) return geocodeCache.get(key) ?? null;
   await waitForGeocoder();
   const base = process.env.GEOCODER_BASE_URL || "https://nominatim.openstreetmap.org";
   const params = new URLSearchParams({
     format: "jsonv2",
-    limit: options.uwOnly ? "5" : "1",
-    q: options.uwOnly ? `${query}, University of Washington, Seattle` : query
+    limit: campus ? "5" : "1",
+    q: campus ? `${query}, ${workspaceId === "uw-seattle" ? "University of Washington, Seattle" : "Seattle University, Seattle"}` : query
   });
-  if (options.uwOnly) {
+  if (campus) {
+    const bounds = workspaceId === "uw-seattle"
+      ? { west: -122.3145, north: 47.661, east: -122.299, south: 47.646 }
+      : { west: -122.3212, north: 47.6127, east: -122.3132, south: 47.6054 };
     params.set("bounded", "1");
-    params.set("viewbox", "-122.3145,47.661,-122.299,47.646");
+    params.set("viewbox", `${bounds.west},${bounds.north},${bounds.east},${bounds.south}`);
   }
   const response = await fetch(`${base}/search?${params.toString()}`, {
     headers: geocoderHeaders(),
@@ -77,8 +82,8 @@ export async function geocodeLocation(query: string, options: { uwOnly?: boolean
   });
   if (!response.ok) throw new Error(`Geocoder responded ${response.status}`);
   const rows = await response.json() as Array<{ lat: string; lon: string; display_name: string }>;
-  const row = options.uwOnly
-    ? rows.find(item => isOnUwCampus(Number(item.lat), Number(item.lon)))
+  const row = campus
+    ? rows.find(item => isOnCampus(workspaceId, Number(item.lat), Number(item.lon)))
     : rows[0];
   const result = row ? { lat: Number(row.lat), lon: Number(row.lon), label: row.display_name } : null;
   geocodeCache.set(key, result);
@@ -352,9 +357,9 @@ export async function processSubmission(id: string, workspaceId = DEFAULT_WORKSP
     let lat = submission.lat;
     let lon = submission.lon;
     let locationSource = submission.locationSource;
-    const isUwWorkspace = workspaceId === UW_WORKSPACE_ID;
+    const isCampus = isCampusWorkspace(workspaceId);
     let directoryLocation = extraction.locationDetails || submission.locationDetails;
-    if (isUwWorkspace && !directoryLocation?.facilityId) {
+    if (isCampus && !directoryLocation?.facilityId) {
       const query = [
         submission.locationText,
         submission.rawText,
@@ -365,7 +370,7 @@ export async function processSubmission(id: string, workspaceId = DEFAULT_WORKSP
       ].filter(Boolean).join(" ");
       const facility = await searchCampusFacility(query, workspaceId);
       if (facility) {
-        directoryLocation = locationDetailsForUwFacility(facility, {
+        directoryLocation = locationDetailsForFacility(workspaceId, facility, {
           rawText: query,
           matchedAlias: "Typesense facility search",
           lat: submission.lat,
@@ -384,15 +389,15 @@ export async function processSubmission(id: string, workspaceId = DEFAULT_WORKSP
       extraction.landmark = directoryLocation.facilityName || extraction.landmark;
     } else if ((!Number.isFinite(lat) || !Number.isFinite(lon)) && (extraction.location || submission.locationText)) {
       try {
-        const resolved = await geocodeLocation(extraction.location || submission.locationText || "", { uwOnly: isUwWorkspace });
+        const resolved = await geocodeLocation(extraction.location || submission.locationText || "", { workspaceId: isCampus ? workspaceId : undefined });
         if (resolved) {
           lat = resolved.lat;
           lon = resolved.lon;
           locationSource = "GEOCODED";
           if (!extraction.location) extraction.location = resolved.label;
         } else {
-          extraction.extractionNotes.push(isUwWorkspace
-            ? "Typed location could not be resolved inside the UW Seattle workspace; operator coordinates are required"
+          extraction.extractionNotes.push(isCampus
+            ? "Typed location could not be resolved inside this campus workspace; operator coordinates are required"
             : "Typed location could not be resolved automatically; operator coordinates are required");
         }
       } catch (error) {
@@ -401,11 +406,11 @@ export async function processSubmission(id: string, workspaceId = DEFAULT_WORKSP
         );
       }
     }
-    if (isUwWorkspace && Number.isFinite(lat) && Number.isFinite(lon) && !isOnUwCampus(lat, lon)) {
+    if (isCampus && Number.isFinite(lat) && Number.isFinite(lon) && !isOnCampus(workspaceId, lat, lon)) {
       lat = undefined;
       lon = undefined;
       locationSource = undefined;
-      extraction.extractionNotes.push("Off-campus coordinates were rejected for the UW Seattle workspace");
+      extraction.extractionNotes.push("Off-campus coordinates were rejected for this campus workspace");
     }
 
     const ready = await mutateState(workspaceId, next => {

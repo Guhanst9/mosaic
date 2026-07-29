@@ -50,6 +50,22 @@ export interface WorkspaceMapConfig {
   minZoom?: number;
 }
 
+export interface CampusServiceArea {
+  id: string;
+  label: string;
+  bounds: { south: number; west: number; north: number; east: number };
+}
+
+export interface CampusWorkspaceConfig {
+  reportPath: string;
+  loginPath: string;
+  emergencyContact?: string;
+  emergencyPhone?: string;
+  bounds: { south: number; west: number; north: number; east: number };
+  areas?: CampusServiceArea[];
+  initialBounds?: { south: number; west: number; north: number; east: number };
+}
+
 export interface WorkspaceConfig {
   id: string;
   slug: string;
@@ -60,6 +76,7 @@ export interface WorkspaceConfig {
   map: WorkspaceMapConfig;
   directoryEnabled: boolean;
   externalFeedsDefault: boolean;
+  campus?: CampusWorkspaceConfig;
 }
 
 export type SubmissionStatus = "RECEIVED" | "PROCESSING" | "NEEDS_REVIEW" | "FUSED" | "REJECTED" | "FAILED";

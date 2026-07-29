@@ -391,8 +391,55 @@ const uwRules: Partial<Record<IncidentType, PlaybookRule>> = {
   }
 };
 
+const seattleuRules: Partial<Record<IncidentType, PlaybookRule>> = {
+  "URBAN FIRE": {
+    resources: () => [["seattleu_public_safety_patrol", 1], ["seattleu_facilities", 1], ["seattleu_fire_ems_coordination", 1]],
+    missing: ["Confirm smoke or flame location", "Confirm evacuation status"],
+    citation: "Seattle U Public Safety fire coordination training reference",
+    actionName: "Campus fire coordination",
+    explanation: ["Public Safety supports scene access while Fire/EMS coordination is requested", "Training inventory is simulated until Seattle U validates operating procedures"]
+  },
+  FLOOD: {
+    resources: () => [["seattleu_facilities", 1], ["seattleu_public_safety_patrol", 1]],
+    missing: ["Confirm water source", "Confirm affected floor and access conditions"],
+    citation: "Seattle U facilities response training reference",
+    actionName: "Campus water intrusion response",
+    explanation: ["Facilities assessment is paired with Public Safety scene support", "Training inventory is simulated until Seattle U validates operating procedures"]
+  },
+  HAZMAT: {
+    resources: () => [["seattleu_public_safety_patrol", 1], ["seattleu_facilities", 1], ["seattleu_fire_ems_coordination", 1]],
+    missing: ["Confirm substance identity", "Confirm ventilation and evacuation status"],
+    citation: "Seattle U Public Safety hazardous-materials training reference",
+    actionName: "Campus hazard coordination",
+    explanation: ["Public Safety secures the scene while facilities and Fire/EMS coordination assess the hazard", "Training inventory is simulated until Seattle U validates operating procedures"]
+  },
+  RESCUE: {
+    resources: () => [["seattleu_public_safety_patrol", 1], ["seattleu_first_aid_aed", 1], ["seattleu_fire_ems_coordination", 1]],
+    missing: ["Confirm patient condition", "Confirm the safest responder access"],
+    citation: "Seattle U Public Safety first aid and AED training reference",
+    actionName: "Campus medical coordination",
+    explanation: ["Public Safety and first-aid capability are staged while Fire/EMS coordination is requested", "Training inventory is simulated until Seattle U validates operating procedures"]
+  },
+  "STRUCTURAL COLLAPSE": {
+    resources: () => [["seattleu_public_safety_patrol", 1], ["seattleu_facilities", 1], ["seattleu_emergency_communications", 1]],
+    missing: ["Confirm occupancy", "Confirm secondary collapse hazards"],
+    citation: "Seattle U emergency operations training reference",
+    actionName: "Campus structural coordination",
+    explanation: ["Public Safety restricts access while facilities and emergency communications coordinate escalation", "Training inventory is simulated until Seattle U validates operating procedures"]
+  },
+  OTHER: {
+    resources: () => [],
+    missing: ["Operator classification required before a resource recommendation"],
+    citation: "Seattle U campus intake training reference",
+    actionName: "Human triage",
+    explanation: ["Unclassified campus reports stay with an operator for review"]
+  }
+};
+
 function rulesForState(state: RuntimeState) {
-  return state.resources.some(resource => resource.type === "uwpd_patrol") ? { ...rules, ...uwRules } as Record<IncidentType, PlaybookRule> : rules;
+  if (state.resources.some(resource => resource.type === "uwpd_patrol")) return { ...rules, ...uwRules } as Record<IncidentType, PlaybookRule>;
+  if (state.resources.some(resource => resource.type === "seattleu_public_safety_patrol")) return { ...rules, ...seattleuRules } as Record<IncidentType, PlaybookRule>;
+  return rules;
 }
 
 function quantitySummary(resources: Array<[string, number]>) {

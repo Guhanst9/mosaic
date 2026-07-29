@@ -247,8 +247,9 @@ export function OperationsDashboard({ operatorEmail, workspace }: { operatorEmai
   const [tab, setTab] = useState<Tab>("evidence");
   const [view, setView] = useState<View>("ops");
   const [splitIds, setSplitIds] = useState<string[]>([]);
-  const [layers] = useState<MapLayers>({ reports: false, labels: false, radius: false, facilities: workspaceId === "uw-seattle", entrances: false });
+  const [layers] = useState<MapLayers>({ reports: false, labels: false, radius: false, facilities: Boolean(workspace?.directoryEnabled), entrances: false });
   const [highlightedSubmissionId, setHighlightedSubmissionId] = useState("");
+  const [focusedFacilityId, setFocusedFacilityId] = useState("");
   const [feedTab, setFeedTab] = useState<FeedTab>("public");
   const [statusFilter, setStatusFilter] = useState<"ACTIVE" | "RESOLVED" | "ALL">("ACTIVE");
   const [reviewCursor, setReviewCursor] = useState(0);
@@ -563,6 +564,7 @@ export function OperationsDashboard({ operatorEmail, workspace }: { operatorEmai
     setSelected(id);
     setReport(null);
     setHighlightedSubmissionId("");
+    setFocusedFacilityId("");
     setResponseOpen(false);
   }
 
@@ -571,6 +573,7 @@ export function OperationsDashboard({ operatorEmail, workspace }: { operatorEmai
     setSelected(r.incidentId);
     setReport(r);
     setHighlightedSubmissionId("");
+    setFocusedFacilityId("");
     setTab("evidence");
     setResponseOpen(false);
   }
@@ -584,6 +587,7 @@ export function OperationsDashboard({ operatorEmail, workspace }: { operatorEmai
       setReport(null);
       setHighlightedSubmissionId(Number.isFinite(item.lat) && Number.isFinite(item.lon) ? item.id : "");
       setSelected(item.incidentId || "");
+      setFocusedFacilityId("");
     }
     setReviewId(item.id);
   }
@@ -663,8 +667,10 @@ export function OperationsDashboard({ operatorEmail, workspace }: { operatorEmai
                   highlightedSubmission={state.submissions.find(item => item.id === highlightedSubmissionId)}
                   layers={layers}
                   respondStatus={respondStatus}
+                  focusedFacilityId={focusedFacilityId}
                   onSelectIncident={focusIncident}
                   onSelectReport={focusReport}
+                  onSelectFacility={setFocusedFacilityId}
                   onRespond={() => setResponseOpen(true)}
                 />
                 <div className="map-top">
@@ -674,6 +680,7 @@ export function OperationsDashboard({ operatorEmail, workspace }: { operatorEmai
                     onIncident={focusIncident}
                     onReport={focusReport}
                     onSubmission={setReviewId}
+                    onFacility={setFocusedFacilityId}
                     onAudit={entityId => {
                       if (state.incidents.some(i => i.id === entityId)) focusIncident(entityId);
                       else if (state.submissions.some(s => s.id === entityId)) setReviewId(entityId);
@@ -1060,6 +1067,18 @@ interface FederatedSearchResponse {
   reports: Report[];
   submissions: IntakeSubmission[];
   audit: AuditEvent[];
+  facilities: FacilitySearchHit[];
+}
+
+interface FacilitySearchHit {
+  id: string;
+  name: string;
+  code: string;
+  address: string;
+  lat: number;
+  lon: number;
+  category?: string;
+  campusArea?: string;
 }
 
 function MapSearch({
@@ -1068,6 +1087,7 @@ function MapSearch({
   onIncident,
   onReport,
   onSubmission,
+  onFacility,
   onAudit
 }: {
   incidents: Incident[];
@@ -1075,6 +1095,7 @@ function MapSearch({
   onIncident: (id: string) => void;
   onReport: (r: Report) => void;
   onSubmission: (id: string) => void;
+  onFacility: (id: string) => void;
   onAudit: (entityId: string) => void;
 }) {
   const listId = useId();
@@ -1115,6 +1136,7 @@ function MapSearch({
   const fuzzyReports = (remote?.reports || []).filter(r => !hits.reports.some(x => x.id === r.id)).slice(0, 3);
   const submissionHits = (remote?.submissions || []).slice(0, 4);
   const auditHits = (remote?.audit || []).slice(0, 4);
+  const facilityHits = (remote?.facilities || []).slice(0, 8);
   const resultItems = [
     ...hits.incidents.map(i => {
       const Icon = typeIcons[i.type];
@@ -1160,6 +1182,14 @@ function MapSearch({
         select: () => onReport(r)
       };
     }),
+    ...facilityHits.map(facility => ({
+      key: `facility-${facility.id}`,
+      className: "hit-fuzzy",
+      icon: <span className="hit-icon facility"><Building2 size={11} /></span>,
+      title: facility.name,
+      meta: [facility.code, facility.campusArea?.split("-").map(part => part[0]?.toUpperCase() + part.slice(1)).join(" ")].filter(Boolean).join(" · "),
+      select: () => onFacility(facility.id)
+    })),
     ...submissionHits.map(s => ({
       key: `submission-${s.id}`,
       className: "hit-fuzzy",
@@ -1681,7 +1711,14 @@ const resourceCatalog: Record<string, { label: string; category: string; detail:
   husky_assist: { label: "Husky Assist", category: "UW Campus", detail: "Mobile support for student welfare and non-emergency response" },
   safe_trip_unit: { label: "Husky SafeTrip Unit", category: "UW Campus", detail: "Campus transport and safe-movement support" },
   seattle_fire_ems_coordination: { label: "Seattle Fire/EMS Coordination", category: "UW Partners", detail: "External fire or EMS coordination request" },
-  uw_alert_channel: { label: "UW Alert Channel", category: "UW Partners", detail: "Emergency public notification channel" }
+  uw_alert_channel: { label: "UW Alert Channel", category: "UW Partners", detail: "Emergency public notification channel" },
+  seattleu_public_safety_patrol: { label: "Seattle U Public Safety Patrol", category: "Seattle U training", detail: "24/7 patrol and campus scene support. Simulated inventory." },
+  seattleu_dispatch: { label: "Seattle U Public Safety Dispatch", category: "Seattle U training", detail: "Campus dispatch coordination. Simulated inventory." },
+  seattleu_first_aid_aed: { label: "Seattle U First Aid / AED", category: "Seattle U training", detail: "First aid and AED capability. Simulated inventory." },
+  seattleu_facilities: { label: "Seattle U Facilities", category: "Seattle U training", detail: "Building systems, access, and facilities assessment. Simulated inventory." },
+  seattleu_residence_life: { label: "Seattle U Residence Life", category: "Seattle U training", detail: "Residential student support. Simulated inventory." },
+  seattleu_emergency_communications: { label: "Seattle U Emergency Communications", category: "Seattle U training", detail: "Campus notification coordination. Simulated inventory." },
+  seattleu_fire_ems_coordination: { label: "Fire / EMS Coordination", category: "Seattle U training", detail: "External Fire and EMS coordination request. Simulated inventory." }
 };
 
 const coordinationDirectory = [
@@ -2157,7 +2194,7 @@ function SubmissionReview({
               <label><span>INCIDENT TYPE</span><select name="incidentType" defaultValue={extraction.incidentType}>{Object.keys(typeIcons).map(type => <option key={type}>{type}</option>)}</select></label>
               <label><span>LOCATION</span><input name="location" required defaultValue={extraction.location || submission.locationText} /></label>
               <label><span>LANDMARK</span><input name="landmark" defaultValue={extraction.landmark} /></label>
-              <label><span>BUILDING</span><input name="facility" defaultValue={locationDetails?.facilityName || ""} placeholder="UW building or code" /></label>
+              <label><span>BUILDING</span><input name="facility" defaultValue={locationDetails?.facilityName || ""} placeholder="Campus building or code" /></label>
               <label><span>FLOOR</span><input name="floor" defaultValue={locationDetails?.floor || ""} /></label>
               <label><span>ROOM</span><input name="room" defaultValue={locationDetails?.room || ""} /></label>
               <label><span>ENTRANCE</span><input name="entrance" defaultValue={locationDetails?.entranceName || ""} /></label>

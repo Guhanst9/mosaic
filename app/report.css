@@ -46,6 +46,37 @@
 .report-shell-uw .receipt-actions a.exit-report:hover { background: #35205f; }
 .report-shell-uw .receipt-actions a.exit-report { border-color: #4b2e83; background: #4b2e83; }
 
+.report-shell-seattleu {
+  --paper: #f6f6f6;
+  --paper-card: #ffffff;
+  --paper-line: rgba(0, 0, 0, 0.16);
+  --paper-ink: #151515;
+  --paper-sub: #4f535a;
+  --paper-muted: #6b7078;
+  --paper-faint: #7c828b;
+  --paper-control: #fafafa;
+  --paper-control-hover: #f1f1f1;
+  --paper-raised: #f0f0f0;
+  --paper-field-line: rgba(0, 0, 0, 0.22);
+  --paper-field-line-soft: rgba(0, 0, 0, 0.14);
+  --paper-accent: #aa0000;
+  --paper-accent-hover: #780000;
+  --paper-accent-soft: #faecec;
+  --paper-focus: #aa0000;
+  --paper-focus-ring: rgba(170, 0, 0, 0.15);
+  background: #f6f6f6;
+  font-family: "Montserrat Variable", "Montserrat", var(--sans);
+}
+
+.report-shell-seattleu .report-card { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+.report-shell-seattleu .report-topbar a,
+.report-shell-seattleu .report-heading h1,
+.report-shell-seattleu .report-success h1 { font-family: "Montserrat Variable", "Montserrat", var(--sans); }
+.report-shell-seattleu .submit-report,
+.report-shell-seattleu .receipt-actions a.exit-report { background: #aa0000; }
+.report-shell-seattleu .submit-report:hover,
+.report-shell-seattleu .receipt-actions a.exit-report:hover { background: #780000; }
+
 .report-topbar {
   position: fixed;
   z-index: 10;
@@ -136,6 +167,17 @@
 }
 
 .campus-report-link:active { transform: scale(0.98); }
+.campus-report-links { display: grid; justify-items: start; gap: 9px; }
+.campus-emergency-strip {
+  margin: 18px 0 0;
+  padding: 12px 13px;
+  border-top: 3px solid var(--paper-accent);
+  background: var(--paper-accent-soft);
+  color: var(--paper-ink);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.campus-emergency-strip a { color: var(--paper-accent-hover); font-weight: 700; }
 
 .report-card form { display: grid; gap: 24px; }
 .report-field { position: relative; display: grid; gap: 8px; }
@@ -193,6 +235,38 @@
 .location-button svg { flex: none; width: 18px; }
 .location-button span { line-height: 1.35; text-align: left; }
 .location-button.found { border-color: var(--success-line); background: var(--success-tint); color: var(--success-deep); }
+.facility-autocomplete { position: relative; }
+.facility-options {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 5px);
+  right: 0;
+  left: 0;
+  overflow: hidden;
+  border: 1px solid var(--paper-field-line);
+  border-radius: var(--r-sm);
+  background: var(--paper-card);
+  box-shadow: 0 8px 18px rgba(24, 35, 56, 0.14);
+}
+.facility-options button {
+  width: 100%;
+  min-height: 50px;
+  padding: 9px 11px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  border-bottom: 1px solid var(--paper-line);
+  background: var(--paper-card);
+  color: var(--paper-ink);
+  text-align: left;
+}
+.facility-options button:last-child { border-bottom: 0; }
+.facility-options button:hover,
+.facility-options button:focus-visible { background: var(--paper-accent-soft); }
+.facility-options b { min-width: 42px; color: var(--paper-accent-hover); font: 650 11px var(--mono); }
+.facility-options span { display: grid; gap: 1px; font-size: 13px; font-weight: 650; }
+.facility-options small { color: var(--paper-muted); font-size: 11px; font-weight: 500; }
 
 .field-divider { height: 30px; display: flex; align-items: center; color: var(--paper-muted); font-size: 11px; }
 .field-divider::before,
@@ -595,3 +669,12 @@
 .login-card form > button:hover { background: var(--accent-deep); }
 .login-card form > button:active { transform: scale(0.98); }
 .login-card form > button:disabled { opacity: 0.6; }
+.login-shell-seattleu {
+  --accent: #aa0000;
+  --accent-deep: #780000;
+  --accent-soft: #faecec;
+  --display: "Montserrat Variable", "Montserrat", var(--sans);
+  --sans: "Montserrat Variable", "Montserrat", ui-sans-serif, system-ui, sans-serif;
+}
+.login-campus-link { margin: 18px 0 0; font-size: 13px; }
+.login-campus-link a { color: var(--accent); font-weight: 650; }

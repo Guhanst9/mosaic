@@ -254,6 +254,17 @@
 .hero-actions a:last-child:hover { border-color: var(--landing-blue); color: var(--landing-blue-deep); background: #ffffff; }
 .hero-actions a:active { transform: scale(0.97); }
 
+.hero-campus-route {
+  margin: 14px 0 0;
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  color: var(--landing-ink-sub);
+  font-size: 12px;
+}
+.hero-campus-route a { color: var(--landing-blue-deep); font-weight: 700; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.hero-campus-route span { color: var(--landing-ink-faint); }
+
 .hero-proof {
   margin-top: 34px;
   display: flex;
@@ -608,6 +619,7 @@
   .hero-lede { font-size: 16.5px; }
   .hero-actions { display: grid; width: 100%; }
   .hero-actions a { width: 100%; }
+  .hero-campus-route { display: grid; gap: 3px; }
   .hero-proof { display: grid; gap: 10px; }
   .hero-stage { padding: 24px 13px 22px; }
   .hero-stage::after { right: -18px; bottom: 18px; width: 58px; height: 58px; }

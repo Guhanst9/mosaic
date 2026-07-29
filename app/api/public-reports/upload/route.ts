@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readState } from "@/lib/server/store";
 import { writeMedia } from "@/lib/server/media-storage";
+import { normalizeWorkspaceId } from "@/lib/workspaces";
 
 export const runtime = "nodejs";
 
 export async function PUT(request: NextRequest) {
   try {
     const objectPath = request.nextUrl.searchParams.get("path") || "";
-    const workspaceId = objectPath.split("/")[0] === "uw-seattle" ? "uw-seattle" : "default";
+    const workspaceId = normalizeWorkspaceId(objectPath.split("/")[0]);
     const state = await readState(workspaceId);
     const media = state.submissions.flatMap(item => item.media).find(item => item.path === objectPath);
     if (!media) return NextResponse.json({ error: "Unknown upload target" }, { status: 404 });

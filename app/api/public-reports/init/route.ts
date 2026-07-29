@@ -4,7 +4,7 @@ import { mutateState } from "@/lib/server/store";
 import { createUploadTarget } from "@/lib/server/media-storage";
 import { rateLimiter } from "@/lib/server/rate-limit";
 import type { IntakeSubmission } from "@/lib/server-types";
-import { UW_WORKSPACE_ID, inferWorkspaceForPublicReport, isOnUwCampus, resolveLocationDetails } from "@/lib/workspaces";
+import { inferWorkspaceForPublicReport, isCampusWorkspace, isOnCampus, resolveLocationDetails } from "@/lib/workspaces";
 
 const rateLimited = rateLimiter(10, 60 * 60 * 1000);
 
@@ -33,13 +33,14 @@ export async function POST(request: NextRequest) {
     }));
     const locationDetails = resolveLocationDetails({
       workspaceId,
+      facilityId: input.facilityId,
       text: input.text,
       locationText: input.locationText,
       lat: input.lat,
       lon: input.lon
     });
-    const acceptedLat = locationDetails?.lat ?? (workspaceId !== UW_WORKSPACE_ID || isOnUwCampus(input.lat, input.lon) ? input.lat : undefined);
-    const acceptedLon = locationDetails?.lon ?? (workspaceId !== UW_WORKSPACE_ID || isOnUwCampus(input.lat, input.lon) ? input.lon : undefined);
+    const acceptedLat = locationDetails?.lat ?? (!isCampusWorkspace(workspaceId) || isOnCampus(workspaceId, input.lat, input.lon) ? input.lat : undefined);
+    const acceptedLon = locationDetails?.lon ?? (!isCampusWorkspace(workspaceId) || isOnCampus(workspaceId, input.lat, input.lon) ? input.lon : undefined);
     const submission: IntakeSubmission = {
       workspaceId,
       id, channel: "WEB", status: "RECEIVED", createdAt: now, updatedAt: now,

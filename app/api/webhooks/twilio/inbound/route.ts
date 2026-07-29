@@ -4,7 +4,7 @@ import { mutateState, readState } from "@/lib/server/store";
 import { processSubmission } from "@/lib/server/intake";
 import { writeMedia } from "@/lib/server/media-storage";
 import { validateTwilioSignature } from "@/lib/server/twilio-signature";
-import { inferWorkspaceForPublicReport, resolveLocationDetails } from "@/lib/workspaces";
+import { inferWorkspaceForInboundSms, resolveLocationDetails } from "@/lib/workspaces";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -44,7 +44,7 @@ export async function POST(request: Request) {
 
   const sid = params.MessageSid || params.SmsMessageSid;
   if (!sid) return new Response("Missing MessageSid", { status: 400 });
-  const workspaceId = inferWorkspaceForPublicReport({ text: params.Body || "" });
+  const workspaceId = inferWorkspaceForInboundSms({ to: params.To, text: params.Body || "" });
   const existingState = await readState(workspaceId);
   const duplicate = existingState.submissions.find(item => item.externalId === `twilio:${sid}`);
   const id = duplicate?.id || `MR-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;

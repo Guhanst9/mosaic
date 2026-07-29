@@ -5,6 +5,7 @@ node_modules/
 .next/
 out/
 output/
+.playwright-cli/
 *.tsbuildinfo
 
 # Local environment files
@@ -19,6 +20,7 @@ supabase/.temp/
 # Runtime data and uploaded media
 data/*
 !data/.gitkeep
+!data/seattleu-buildings.json
 
 # Logs and OS metadata
 *.log

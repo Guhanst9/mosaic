@@ -40,7 +40,8 @@ export const mediaDeclarationSchema = z.object({
 });
 
 export const publicReportInitSchema = z.object({
-  workspaceSlug: z.enum(["uw-seattle"]).optional(),
+  workspaceSlug: z.enum(["uw-seattle", "seattleu-first-hill"]).optional(),
+  facilityId: z.string().trim().min(2).max(120).optional(),
   text: z.string().trim().max(5000).default(""),
   voiceTranscript: z.string().trim().max(5000).optional(),
   locationText: z.string().trim().max(300).optional(),

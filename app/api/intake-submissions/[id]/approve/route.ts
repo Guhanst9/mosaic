@@ -4,7 +4,7 @@ import { requireOperator } from "@/lib/server/auth";
 import { promoteSubmission } from "@/lib/server/intake";
 import { mutateState } from "@/lib/server/store";
 import { incidentTypes } from "@/lib/validation";
-import { UW_WORKSPACE_ID, isOnUwCampus, resolveLocationDetails } from "@/lib/workspaces";
+import { isCampusWorkspace, isOnCampus, resolveLocationDetails } from "@/lib/workspaces";
 
 const correctionSchema = z.object({
   incidentType: z.enum(incidentTypes),
@@ -45,8 +45,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         accessProblems: input.accessProblems,
         previous: item.locationDetails
       });
-      const approvedLat = locationDetails?.lat ?? (operator.workspace.id !== UW_WORKSPACE_ID || isOnUwCampus(input.lat, input.lon) ? input.lat : undefined);
-      const approvedLon = locationDetails?.lon ?? (operator.workspace.id !== UW_WORKSPACE_ID || isOnUwCampus(input.lat, input.lon) ? input.lon : undefined);
+      const approvedLat = locationDetails?.lat ?? (!isCampusWorkspace(operator.workspace.id) || isOnCampus(operator.workspace.id, input.lat, input.lon) ? input.lat : undefined);
+      const approvedLon = locationDetails?.lon ?? (!isCampusWorkspace(operator.workspace.id) || isOnCampus(operator.workspace.id, input.lat, input.lon) ? input.lon : undefined);
       item.extraction = {
         incidentType: input.incidentType,
         sourceLanguage: item.extraction?.sourceLanguage || "Unknown",
