@@ -264,6 +264,10 @@
 .operational-grid { min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 10px var(--feed-width, 380px); }
 .real-map { position: relative; min-width: 0; background: var(--bg-hover); box-shadow: 1px 0 0 var(--line); overflow: hidden; }
 .incident-map { position: absolute; inset: 0; background: var(--bg-hover); }
+.workspace-seattleu .incident-map { background: #f4f6f7; }
+.workspace-seattleu .incident-map .seattleu-map-tile {
+  filter: saturate(2) contrast(1.05) brightness(1.05);
+}
 .map-loading { display: grid; place-items: center; color: var(--ink-faint); font-size: 13px; }
 .incident-map .leaflet-control-attribution { background: color-mix(in srgb, var(--bg-panel) 88%, transparent); color: var(--ink-faint); font-size: 10px; }
 .incident-map .leaflet-control-attribution a { color: var(--ink-sub); }
@@ -324,7 +328,7 @@
 .seattleu-building-footprint {
   cursor: pointer;
   vector-effect: non-scaling-stroke;
-  transition: fill-opacity 140ms ease, stroke-opacity 140ms ease, stroke-width 140ms ease;
+  transition: fill 120ms ease, stroke 120ms ease, stroke-width 120ms ease;
 }
 .seattleu-building-footprint:focus { outline: none; }
 .seattleu-building-footprint:focus-visible {

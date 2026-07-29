@@ -33,6 +33,7 @@ interface IncidentMapProps {
 }
 
 const TILE_URL = "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png";
+const SEATTLEU_TILE_URL = "https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png";
 const TILE_ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
 
@@ -132,11 +133,11 @@ function incidentIcon(incident: Incident, selected: boolean, showLabel: boolean,
 function facilityStyle(selected: boolean, hovered = false): L.PathOptions {
   return {
     pane: "facilityBuildings",
-    color: selected || hovered ? "#780000" : "#8f1010",
-    weight: selected ? (hovered ? 3.5 : 3) : (hovered ? 2.5 : 1.5),
-    opacity: selected || hovered ? 1 : 0.82,
-    fillColor: selected ? "#aa0000" : "#c8232c",
-    fillOpacity: selected ? (hovered ? 0.55 : 0.48) : (hovered ? 0.4 : 0.24)
+    color: selected ? "#006d7c" : "#780000",
+    weight: selected ? 2.25 : hovered ? 1.5 : 0.75,
+    opacity: 1,
+    fillColor: selected ? "#00a6c4" : hovered ? "#fab82f" : "#aa0000",
+    fillOpacity: 1
   };
 }
 
@@ -217,7 +218,15 @@ export default function IncidentMap({
       zoomControl: false
     });
     L.control.zoom({ position: "bottomright" }).addTo(map);
-    L.tileLayer(TILE_URL, { attribution: TILE_ATTRIBUTION, subdomains: "abcd", maxZoom: 19 }).addTo(map);
+    const seattleuMap = workspace?.id === SEATTLEU_WORKSPACE_ID;
+    L.tileLayer(seattleuMap ? SEATTLEU_TILE_URL : TILE_URL, {
+      attribution: TILE_ATTRIBUTION,
+      className: seattleuMap ? "seattleu-map-tile" : "",
+      keepBuffer: seattleuMap ? 4 : 2,
+      opacity: seattleuMap ? 0.92 : 1,
+      subdomains: "abcd",
+      maxZoom: 19
+    }).addTo(map);
     const facilityPane = map.createPane("facilityBuildings");
     facilityPane.style.zIndex = "330";
     facilityPane.style.pointerEvents = "auto";
@@ -240,7 +249,7 @@ export default function IncidentMap({
       facilityPathsRef.current.clear();
       incidentMarkersRef.current.clear();
     };
-  }, [workspace?.map.center, workspace?.map.minZoom, workspace?.map.zoom]);
+  }, [workspace?.id, workspace?.map.center, workspace?.map.minZoom, workspace?.map.zoom]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -344,7 +353,7 @@ export default function IncidentMap({
     if (workspace.id === SEATTLEU_WORKSPACE_ID) {
       for (const facility of facilities) {
         if (!facility.footprint || (!layers.facilities && facility.id !== selectedFacilityId)) continue;
-        const entry: FacilityPathEntry = { paths: [], selected: facility.id === selectedFacilityId };
+        const entry: FacilityPathEntry = { paths: [], selected: facility.id === focusedFacilityId };
         const footprint = L.geoJSON(facility.footprint as Parameters<typeof L.geoJSON>[0], {
           pane: "facilityBuildings",
           style: { ...facilityStyle(entry.selected), className: `seattleu-building-footprint${entry.selected ? " is-selected" : ""}` },
@@ -405,7 +414,7 @@ export default function IncidentMap({
   useEffect(() => {
     if (workspace?.id !== SEATTLEU_WORKSPACE_ID) return;
     for (const [facilityId, entry] of facilityPathsRef.current) {
-      const selected = facilityId === selectedFacilityId;
+      const selected = facilityId === focusedFacilityId;
       if (entry.selected === selected) continue;
       entry.selected = selected;
       for (const path of entry.paths) {
@@ -414,7 +423,7 @@ export default function IncidentMap({
         if (selected) path.bringToFront();
       }
     }
-  }, [selectedFacilityId, workspace?.id, facilityVisibilityKey]);
+  }, [focusedFacilityId, workspace?.id, facilityVisibilityKey]);
 
   useEffect(() => {
     const layer = entranceLayerRef.current;
