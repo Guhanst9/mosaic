@@ -34,22 +34,22 @@ const evidence = [
 
 const capabilities = [
   {
-    title: "Keep every report in one queue",
-    copy: "Texts, photos, voice notes, transcripts, and field notes arrive together. Operators can open the original report at any time.",
+    title: "A two-way conversation in any language",
+    copy: "The reporter writes or speaks in their language. The operator reads clean English and replies in English. MOSAIC delivers that reply back to the reporter's phone, translated. It is a live loop, not a form drop.",
+    icon: MessageSquareText,
+    detail: "Reporter's language to operator English, both ways"
+  },
+  {
+    title: "One inbox for however people can reach you",
+    copy: "A web form, a text with a photo, or an AI voice line that talks instead of forcing a press-1 menu. Every channel lands in the same operator queue and fuses into one incident with the original evidence kept visible.",
     icon: Radio,
-    detail: "Text · voice · photo · transcript"
+    detail: "Web form · SMS/MMS · AI voice line"
   },
   {
-    title: "Group reports about the same incident",
-    copy: "MOSAIC compares location, time, landmarks, and content. It merges strong matches and sends uncertain ones to review.",
-    icon: GitMerge,
-    detail: "Place · time · landmarks · meaning"
-  },
-  {
-    title: "Prepare a response for review",
-    copy: "The playbook sets the resource quantities. MOSAIC checks what is available before an operator approves the plan.",
+    title: "A human decides, always",
+    copy: "MOSAIC never dispatches and never acts on its own. A keyword safety net flags words like fire or bleeding before any AI runs, and every incident is operator-reviewed with a full audit trail.",
     icon: ShieldCheck,
-    detail: "Playbook rules · inventory · approval"
+    detail: "Operator review · audit trail · not 911"
   }
 ];
 
@@ -88,6 +88,10 @@ export function LandingPage() {
   const [open, setOpen] = useState(false);
   const [denied, setDenied] = useState(false);
   const [activeTab, setActiveTab] = useState<LandingTab>("overview");
+  // Hero content must be visible in the server-rendered HTML and before hydration. Only opt
+  // into the opacity:0 entrance animation once mounted, so no-JS / slow-hydration users still
+  // see the headline and calls to action instead of a blank hero.
+  const [mounted, setMounted] = useState(false);
   const reducedMotion = useReducedMotion();
   const navigationTarget = useRef<LandingTab | null>(null);
   const navigationTimer = useRef<number | null>(null);
@@ -161,6 +165,15 @@ export function LandingPage() {
     return () => observer.disconnect();
   }, []);
 
+  useEffect(() => setMounted(true), []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("denied")) {
       setDenied(true);
@@ -209,15 +222,22 @@ export function LandingPage() {
               </a>
             ))}
           </div>
-          <Link className="launch-link" href="/login">Command center <ArrowUpRight size={15} /></Link>
-          <button className="landing-menu" onClick={() => setOpen(value => !value)} aria-label="Toggle menu" aria-expanded={open}>
+          <div className="landing-nav-cta">
+            <Link className="nav-ghost" href="/login">Command center</Link>
+            <Link className="launch-link" href="/request-access">Request access <ArrowUpRight size={15} /></Link>
+          </div>
+          <button className="landing-menu" onClick={() => setOpen(value => !value)} aria-label="Toggle menu" aria-expanded={open} aria-controls="landing-mobile-menu">
             {open ? <X /> : <Menu />}
           </button>
           {open && (
-            <div className="mobile-landing-links">
-              {landingTabs.map(tab => <a key={tab.id} href={tab.href} className={activeTab === tab.id ? "active" : ""} onClick={event => navigateToTab(event, tab.id)}>{tab.label}</a>)}
-              <Link href="/login">Command center</Link>
-            </div>
+            <>
+              <button className="mobile-menu-scrim" aria-hidden onClick={() => setOpen(false)} tabIndex={-1} />
+              <div id="landing-mobile-menu" className="mobile-landing-links" role="menu">
+                {landingTabs.map(tab => <a key={tab.id} role="menuitem" href={tab.href} className={activeTab === tab.id ? "active" : ""} onClick={event => navigateToTab(event, tab.id)}>{tab.label}</a>)}
+                <Link className="mobile-menu-ghost" href="/login" role="menuitem" onClick={() => setOpen(false)}>Command center</Link>
+                <Link className="mobile-menu-cta" href="/request-access" role="menuitem" onClick={() => setOpen(false)}>Request access</Link>
+              </div>
+            </>
           )}
         </nav>
 
@@ -232,24 +252,25 @@ export function LandingPage() {
         <section ref={heroRef} id="overview" className="landing-hero">
           <motion.div
             className="hero-copy"
-            initial={{ opacity: 0, y: 16 }}
+            initial={mounted ? { opacity: 0, y: 16 } : false}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, ease: [0.22, 0.08, 0.16, 1] }}
           >
-            <p className="hero-kicker">For teams sorting incoming emergency reports</p>
-            <h1>From reports to response.</h1>
+            <p className="hero-kicker">For campus &amp; community teams that aren&apos;t 911</p>
+            <h1>Every report, in any language. Both directions.</h1>
             <p className="hero-lede">
-              MOSAIC groups texts, photos, voice notes, and field updates that describe the same emergency.
-              Operators review the evidence and approve the response plan.
+              When someone reports an emergency to your team in Spanish, Amharic, or Vietnamese, your operators
+              read it in structured English and reply in seconds. MOSAIC sends that reply back to their phone,
+              translated, and keeps a person in charge of every decision.
             </p>
             <div className="hero-actions">
-              <Link href="/login">Open Command Center <ArrowRight size={17} /></Link>
-              <Link href="/report">Report an emergency</Link>
+              <Link href="/request-access">Request access <ArrowRight size={17} /></Link>
+              <Link href="/login">Open Command Center</Link>
             </div>
-            <p className="hero-campus-route"><Link href="/report/seattleu">Seattle U campus reporting</Link><span>Seattle University pilot workspace</span></p>
+            <p className="hero-campus-route"><Link href="/report/seattleu">Seattle U campus reporting</Link><span>Seattle U campus workspace</span></p>
             <div className="hero-proof">
-              <span><Check />Keeps every original report</span>
-              <span><Check />Operators approve each response</span>
+              <span><Check />Two-way, in the reporter&apos;s language</span>
+              <span><Check />Operator-reviewed, never auto-dispatched</span>
             </div>
           </motion.div>
 
@@ -274,10 +295,17 @@ export function LandingPage() {
           <div><ShieldCheck /><span><small>Step 3</small><b>Approve the response</b></span></div>
         </motion.section>
 
+        <section className="proof-strip" aria-label="Why teams adopt MOSAIC">
+          <div><b>70+ languages</b><span>AI translation across text, photo, and voice, both directions</span></div>
+          <div><b>In seconds</b><span>A structured report ready for an operator to review and reply</span></div>
+          <div><b>Not 911</b><span>Operator-reviewed, full audit trail, no auto-dispatch</span></div>
+          <div><b>Human-approved</b><span>An operator confirms every translated reply before it sends</span></div>
+        </section>
+
         <section id="capabilities" className="landing-section">
           <motion.header className="section-intro" {...reveal}>
             <p>What MOSAIC does</p>
-            <h2>See what happened and why reports were grouped.</h2>
+            <h2>Talk with reporters, not just about them.</h2>
           </motion.header>
           <div className="capability-list">
             {capabilities.map(({ title, copy, icon: Icon, detail }, index) => (
@@ -314,7 +342,7 @@ export function LandingPage() {
               transition={{ duration: 0.52, ease: [0.22, 0.08, 0.16, 1] }}
             >
               <header>
-                <span><i />Incident formation</span>
+                <span><i />Sample incident · Incident formation</span>
                 <b>MOSAIC-107</b>
               </header>
               <div className="decision-record-body">
@@ -342,7 +370,7 @@ export function LandingPage() {
                     <li><Check />1 EMS team</li>
                     <li>Helicopter not currently required</li>
                   </ul>
-                  <p><ShieldCheck />Flood response playbook §2.1</p>
+                  <p><ShieldCheck />Set by the flood response playbook, pending operator approval</p>
                 </section>
               </div>
             </motion.div>
@@ -395,7 +423,10 @@ export function LandingPage() {
 
         <footer className="landing-footer">
           <Link href="/" className="landing-brand"><MosaicLogo /><b>MOSAIC</b></Link>
-          <Link href="/report">Report an emergency <ArrowRight size={15} /></Link>
+          <span className="landing-footer-links">
+            <Link href="/privacy">Privacy</Link>
+            <Link href="/report">Report an emergency <ArrowRight size={15} /></Link>
+          </span>
         </footer>
       </main>
     </MotionConfig>
