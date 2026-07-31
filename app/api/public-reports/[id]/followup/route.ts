@@ -1,7 +1,7 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { processSubmission } from "@/lib/server/intake";
-import { rateLimiter } from "@/lib/server/rate-limit";
+import { rateLimiter, getClientIp } from "@/lib/server/rate-limit";
 import { mutateState, workspaceIdForSubmission } from "@/lib/server/store";
 
 const bodySchema = z.object({ text: z.string().trim().min(3).max(2000) });
@@ -10,7 +10,7 @@ const rateLimitedBySubmission = rateLimiter(5, 60 * 60 * 1000);
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+    const ip = getClientIp(request);
     const { id } = await params;
     const workspaceId = await workspaceIdForSubmission(id);
     if (rateLimitedByIp(ip) || rateLimitedBySubmission(id)) {

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readState, workspaceIdForSubmission } from "@/lib/server/store";
-import { rateLimiter } from "@/lib/server/rate-limit";
+import { rateLimiter, getClientIp } from "@/lib/server/rate-limit";
 
 const rateLimited = rateLimiter(30, 60 * 60 * 1000);
 
@@ -14,7 +14,7 @@ const statusCopy: Record<string, string> = {
 };
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const ip = getClientIp(request);
   if (rateLimited(ip)) return NextResponse.json({ error: "Too many status checks from this connection. Try again later." }, { status: 429 });
 
   const { id } = await params;

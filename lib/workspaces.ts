@@ -521,10 +521,13 @@ export function resolveLocationDetails(input: {
 }
 
 export function inferWorkspaceForPublicReport(input: { workspaceSlug?: string; text?: string; locationText?: string; lat?: number; lon?: number }) {
+  // Route to a campus tenant ONLY on an explicit, high-confidence signal: the reporter used
+  // the campus report page, or their device coordinates are physically on that campus. Never
+  // infer a tenant from free report text — a generic word like "hospital" or "stadium" would
+  // silently misfile a default-workspace emergency into a campus queue its operators can't see.
   if (input.workspaceSlug && isCampusWorkspace(input.workspaceSlug)) return normalizeWorkspaceId(input.workspaceSlug);
-  const text = [input.text, input.locationText].filter(Boolean).join(" ");
   for (const workspaceId of [UW_WORKSPACE_ID, SEATTLEU_WORKSPACE_ID] as const) {
-    if (isOnCampus(workspaceId, input.lat, input.lon) || detectFacility(workspaceId, text)) return workspaceId;
+    if (isOnCampus(workspaceId, input.lat, input.lon)) return workspaceId;
   }
   return DEFAULT_WORKSPACE_ID;
 }
@@ -541,10 +544,10 @@ export function inferWorkspaceForInboundSms(input: { to?: string; text?: string 
   const direct = configured.find(([, number]) => number && number.replace(/[^+\d]/g, "") === normalizedTo);
   if (direct) return direct[0];
 
-  const text = input.text || "";
-  const matches = [UW_WORKSPACE_ID, SEATTLEU_WORKSPACE_ID]
-    .filter(workspaceId => Boolean(detectFacility(workspaceId, text)));
-  return matches.length === 1 ? matches[0]! : DEFAULT_WORKSPACE_ID;
+  // A shared inbound number carries no reliable campus signal. Do not guess a tenant from the
+  // message text (generic words substring-match building aliases); keep it in the default queue
+  // where an operator can reroute, rather than silently hiding it inside a campus workspace.
+  return DEFAULT_WORKSPACE_ID;
 }
 
 function report(partial: Partial<Report> & Pick<Report, "id" | "reportedAt" | "kind" | "original" | "translated" | "type" | "location" | "landmark" | "lat" | "lon">): Report {

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { rateLimiter } from "@/lib/server/rate-limit";
+import { rateLimiter, getClientIp } from "@/lib/server/rate-limit";
 import { searchCampusFacilities } from "@/lib/server/search";
 import { isCampusWorkspace, workspaceIdForSlug } from "@/lib/workspaces";
 
@@ -9,7 +9,7 @@ import { isCampusWorkspace, workspaceIdForSlug } from "@/lib/workspaces";
 const rateLimited = rateLimiter(120, 10 * 60 * 1000);
 
 export async function GET(request: NextRequest) {
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const ip = getClientIp(request);
   if (rateLimited(ip)) return NextResponse.json({ error: "Too many searches from this connection. Try again later." }, { status: 429 });
   const q = (request.nextUrl.searchParams.get("q") || "").trim().toLowerCase();
   const workspaceId = workspaceIdForSlug(request.nextUrl.searchParams.get("workspace"));

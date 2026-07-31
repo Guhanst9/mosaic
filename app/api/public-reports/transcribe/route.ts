@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { transcribeAudioBytes, translateTranscriptToEnglish } from "@/lib/server/transcription";
+import { getClientIp } from "@/lib/server/rate-limit";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -18,7 +19,7 @@ function rateLimited(ip: string) {
 
 export async function POST(request: NextRequest) {
   try {
-    const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+    const ip = getClientIp(request);
     if (rateLimited(ip)) return NextResponse.json({ error: "Too many transcription attempts. Try again later." }, { status: 429 });
     const form = await request.formData();
     const audio = form.get("audio");

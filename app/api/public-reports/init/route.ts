@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { publicReportInitSchema } from "@/lib/validation";
 import { mutateState } from "@/lib/server/store";
 import { createUploadTarget } from "@/lib/server/media-storage";
-import { rateLimiter } from "@/lib/server/rate-limit";
+import { rateLimiter, getClientIp } from "@/lib/server/rate-limit";
 import type { IntakeSubmission } from "@/lib/server-types";
 import { inferWorkspaceForPublicReport, isCampusWorkspace, isOnCampus, resolveLocationDetails } from "@/lib/workspaces";
 
@@ -10,7 +10,7 @@ const rateLimited = rateLimiter(10, 60 * 60 * 1000);
 
 export async function POST(request: NextRequest) {
   try {
-    const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+    const ip = getClientIp(request);
     if (rateLimited(ip)) return NextResponse.json({ error: "Too many reports from this connection. Try again later." }, { status: 429 });
     const input = publicReportInitSchema.parse(await request.json());
     const workspaceId = inferWorkspaceForPublicReport({

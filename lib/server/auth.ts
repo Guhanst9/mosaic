@@ -36,13 +36,22 @@ async function workspaceIdForOperator(userId: string, email: string) {
   const admin = getSupabaseAdmin();
   if (admin) {
     try {
-      const { data } = await admin
+      // Parameterized .eq() filters — never string-interpolate the user-controlled email into a
+      // PostgREST .or() expression, where a crafted address could alter the filter.
+      const byUser = await admin
         .from("workspace_memberships")
         .select("workspace_id")
-        .or(`user_id.eq.${userId},email.eq.${email}`)
+        .eq("user_id", userId)
         .limit(1)
         .maybeSingle();
-      if (data?.workspace_id) return data.workspace_id as string;
+      if (byUser.data?.workspace_id) return byUser.data.workspace_id as string;
+      const byEmail = await admin
+        .from("workspace_memberships")
+        .select("workspace_id")
+        .eq("email", email)
+        .limit(1)
+        .maybeSingle();
+      if (byEmail.data?.workspace_id) return byEmail.data.workspace_id as string;
     } catch {
       // Migration may not be applied locally yet; use the demo-account fallback below.
     }

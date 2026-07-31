@@ -78,7 +78,7 @@ export async function geocodeLocation(query: string, options: { workspaceId?: st
   if (campus) {
     const bounds = workspaceId === "uw-seattle"
       ? { west: -122.3145, north: 47.661, east: -122.299, south: 47.646 }
-      : { west: -122.3212, north: 47.6127, east: -122.3132, south: 47.6054 };
+      : { west: -122.3545, north: 47.626, east: -122.3088, south: 47.6054 };
     params.set("bounded", "1");
     params.set("viewbox", `${bounds.west},${bounds.north},${bounds.east},${bounds.south}`);
   }
@@ -280,16 +280,22 @@ export async function translateReply(message: string, targetLanguage: string): P
   if (!normalized || normalized === "english" || normalized === "unknown") return { translated: message };
   const client = getOpenAI();
   if (!client) return { translated: message, note: "OpenAI is not configured; the reply was sent untranslated" };
-  const response = await client.responses.create({
-    model: process.env.OPENAI_EXTRACTION_MODEL || "gpt-5.6-luna",
-    instructions: [
-      `Translate the operator's message into ${targetLanguage}, the reporter's language.`,
-      "Preserve urgency and meaning exactly. Reply with only the translated text, nothing else."
-    ].join(" "),
-    input: [{ role: "user", content: message }]
-  });
-  const translated = response.output_text?.trim();
-  return translated ? { translated } : { translated: message, note: "Automatic translation returned no text; the reply was sent untranslated" };
+  // An operator's emergency reply must never be dropped on a translation hiccup. On any
+  // error, send the original English so the message still reaches the reporter.
+  try {
+    const response = await client.responses.create({
+      model: process.env.OPENAI_EXTRACTION_MODEL || "gpt-5.6-luna",
+      instructions: [
+        `Translate the operator's message into ${targetLanguage}, the reporter's language.`,
+        "Preserve urgency and meaning exactly. Reply with only the translated text, nothing else."
+      ].join(" "),
+      input: [{ role: "user", content: message }]
+    }, { timeout: 15000, maxRetries: 1 });
+    const translated = response.output_text?.trim();
+    return translated ? { translated } : { translated: message, note: "Automatic translation returned no text; the reply was sent untranslated" };
+  } catch {
+    return { translated: message, note: "Automatic translation was unavailable; the reply was sent untranslated" };
+  }
 }
 
 function reportKind(submission: IntakeSubmission): ReportKind {

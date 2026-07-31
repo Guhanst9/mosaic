@@ -113,8 +113,11 @@ export async function POST(request: Request) {
     });
   }
 
-  const body = process.env.TWILIO_SEND_ACK === "true"
-    ? `<Response><Message>${xml(`MOSAIC prototype received report ${id}. If anyone is in immediate danger, call 911.`)}</Message></Response>`
-    : "<Response/>";
+  // Never answer an inbound emergency SMS with a silent <Response/>. The 911 safety line
+  // always goes back; the descriptive receipt is opt-out for accounts that must stay quiet.
+  const safety = "If anyone is in immediate danger, call 911.";
+  const suppressReceipt = process.env.TWILIO_SUPPRESS_ACK === "true" || process.env.TWILIO_SEND_ACK === "false";
+  const reply = suppressReceipt ? safety : `MOSAIC received report ${id}. ${safety}`;
+  const body = `<Response><Message>${xml(reply)}</Message></Response>`;
   return new Response(body, { status: 200, headers: { "Content-Type": "text/xml" } });
 }

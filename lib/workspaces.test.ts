@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_WORKSPACE_ID,
   SEATTLEU_WORKSPACE_ID,
   detectFacility,
   inferWorkspaceForPublicReport,
@@ -94,9 +95,14 @@ describe("Seattle University campus workspace", () => {
     expect(resolved?.warnings.join(" ")).toContain("outside");
   });
 
-  it("routes the Seattle U reporting path into its own workspace", () => {
+  it("routes campus reports only by explicit slug or on-campus coordinates, never by free text", () => {
+    // The campus report page passes the slug explicitly.
     expect(inferWorkspaceForPublicReport({ workspaceSlug: SEATTLEU_WORKSPACE_ID, text: "Smoke in SINE" })).toBe(SEATTLEU_WORKSPACE_ID);
-    expect(inferWorkspaceForPublicReport({ text: "Smoke in SINE 200" })).toBe(SEATTLEU_WORKSPACE_ID);
+    // Device coordinates physically on campus are a high-confidence signal.
+    expect(inferWorkspaceForPublicReport({ lat: 47.609, lon: -122.315 })).toBe(SEATTLEU_WORKSPACE_ID);
+    // Free report text alone must NOT choose a campus tenant — otherwise a generic default-queue
+    // report mentioning a building name is silently misfiled into a campus workspace.
+    expect(inferWorkspaceForPublicReport({ text: "Smoke in SINE 200" })).toBe(DEFAULT_WORKSPACE_ID);
   });
 
   it("ships five clearly marked training scenarios", () => {

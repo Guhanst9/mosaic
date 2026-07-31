@@ -327,8 +327,9 @@ async function runMutation<T>(workspaceId: WorkspaceId, mutation: (state: Runtim
     // durable in a serverless function: the runtime can stop before it fires,
     // leaving a newly submitted report invisible to typo-tolerant search.
     // reindexAll catches its own Typesense errors, so persistence remains the
-    // source of truth even if search is temporarily unavailable.
-    await reindexAll(state, workspaceId);
+    // source of truth even if search is temporarily unavailable. Fire-and-forget:
+    // a slow or down Typesense must never stall the write path or the mutation queue.
+    void reindexAll(state, workspaceId).catch(() => {});
     return result;
   }
   // Supabase: optimistic concurrency so concurrent serverless instances cannot silently
@@ -338,7 +339,7 @@ async function runMutation<T>(workspaceId: WorkspaceId, mutation: (state: Runtim
     const result = await mutation(state);
     const committed = await persistSupabaseCAS(workspaceId, state, version);
     if (committed) {
-      scheduleReindex(state, workspaceId);
+      void reindexAll(state, workspaceId).catch(() => {});
       return result;
     }
   }
