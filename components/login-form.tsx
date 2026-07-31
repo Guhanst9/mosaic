@@ -44,7 +44,7 @@ export function LoginForm({ campus }: { campus?: "seattleu" } = {}) {
         <h1>{campus === "seattleu" ? "Seattle U operator sign in" : "Operator sign in"}</h1>
         <p>{campus === "seattleu" ? "Use your approved Seattle University pilot account to open the campus command center." : "Public reports and private evidence are available only to approved command-center operators."}</p>
         <form onSubmit={signIn}>
-          <label>Email<input type="email" required autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} /></label>
+          <label>Email<input type="email" required autoFocus autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} /></label>
           <label>Password<input type="password" required autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} /></label>
           {error && <div className="report-error" role="alert">{error}</div>}
           <button disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
