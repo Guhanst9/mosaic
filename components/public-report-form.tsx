@@ -46,6 +46,11 @@ export function PublicReportForm({ workspaceSlug, heading = "Report what is happ
   const [facilityResults, setFacilityResults] = useState<FacilityOption[]>([]);
   const recorder = useRef<MediaRecorder | undefined>(undefined);
   const stream = useRef<MediaStream | undefined>(undefined);
+  const receiptHeadingRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (receipt) receiptHeadingRef.current?.focus();
+  }, [receipt]);
 
   useEffect(() => {
     if (!recording) return;
@@ -136,10 +141,12 @@ export function PublicReportForm({ workspaceSlug, heading = "Report what is happ
   async function requestTranscript(recording: File) {
     setTranscribing(true);
     setTranscriptNotice("");
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 15000);
     try {
       const form = new FormData();
       form.set("audio", recording);
-      const response = await fetch("/api/public-reports/transcribe", { method: "POST", body: form });
+      const response = await fetch("/api/public-reports/transcribe", { method: "POST", body: form, signal: controller.signal });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Automatic transcription failed");
       setTranscript(result.transcript || "");
@@ -148,6 +155,7 @@ export function PublicReportForm({ workspaceSlug, heading = "Report what is happ
     } catch {
       setTranscriptNotice("Automatic transcript unavailable. The recording will still be sent for command-center processing.");
     } finally {
+      window.clearTimeout(timeout);
       setTranscribing(false);
     }
   }
@@ -244,9 +252,11 @@ export function PublicReportForm({ workspaceSlug, heading = "Report what is happ
       <section className="report-card report-success" aria-live="polite">
         <span className="report-success-icon"><CheckCircle2 /></span>
         <p className="report-eyebrow">Report received</p>
-        <h1>Thank you for sending what you know.</h1>
-        <p>Your report has entered the command-center review queue. Save this receipt for your records.</p>
-        <div className="receipt"><small>RECEIPT ID</small><strong>{receipt}</strong></div>
+        <h1 tabIndex={-1} ref={receiptHeadingRef}>Thank you for sending what you know.</h1>
+        <p>Your report has been sent to the local response team for review. Save this receipt for your records.</p>
+        <div className="receipt"><small>RECEIPT ID</small><strong>{receipt}</strong>
+          <button type="button" className="copy-receipt" onClick={() => navigator.clipboard?.writeText(receipt)}>Copy</button>
+        </div>
         <p className="receipt-note">MOSAIC does not provide emergency dispatch. Use your receipt ID below to check status or add an update.</p>
         <div className="receipt-actions">
           <Link className="exit-report" href="/"><House />Exit to MOSAIC home</Link>
@@ -261,13 +271,16 @@ export function PublicReportForm({ workspaceSlug, heading = "Report what is happ
 
   return (
     <main className={["report-shell", workspaceSlug === "uw-seattle" && "report-shell-uw", workspaceSlug === "seattleu-first-hill" && "report-shell-seattleu"].filter(Boolean).join(" ")}>
+      <a className="report-emergency" href="tel:911">
+        <AlertTriangle /> Life-threatening emergency? Call 911 now. This form does not dispatch responders.
+      </a>
       <header className="report-topbar">
         <Link href="/"><ArrowLeft /> MOSAIC</Link>
-        <span>{workspaceSlug ? workspaceCopy[workspaceSlug].name : "Public condition report"}</span>
+        <span>{workspaceSlug ? workspaceCopy[workspaceSlug].name : "Report a hazard or emergency"}</span>
       </header>
       <section className="report-card">
         <div className="report-heading">
-          <p className="report-eyebrow">Help the command center understand the scene</p>
+          <p className="report-eyebrow">Report a hazard or emergency to local responders</p>
           <h1>{heading}</h1>
           <p>Send only what you can safely observe. You can type, attach one photo, or record a voice note.</p>
           {workspaceSlug === "seattleu-first-hill" && <p className="campus-emergency-strip"><b>Immediate danger?</b> Call 911 and Seattle U Public Safety at <a href="tel:+12062965911">206-296-5911</a>.</p>}
@@ -286,8 +299,8 @@ export function PublicReportForm({ workspaceSlug, heading = "Report what is happ
           </label>
           <fieldset className="location-field">
             <legend>Where is it?</legend>
-            <button type="button" className={coords ? "location-button found" : "location-button"} onClick={findLocation} disabled={locating}>
-              <LocateFixed /><span>{locating ? "Finding your address…" : coords ? location || "Current location added" : "Use my current location"}</span>
+            <button type="button" className={coords && location ? "location-button found" : "location-button"} onClick={findLocation} disabled={locating}>
+              <LocateFixed /><span>{locating ? "Finding your address…" : coords ? (location || "Coordinates captured — add a landmark below") : "Use my current location"}</span>
             </button>
             <div className="field-divider"><span>or</span></div>
             <div className="facility-autocomplete">
@@ -303,8 +316,8 @@ export function PublicReportForm({ workspaceSlug, heading = "Report what is happ
           </fieldset>
           <div className="media-grid">
             <label className="media-picker">
-              <Camera /><span><b>Add one photo</b><small>JPG, PNG, or WebP · 15 MB max</small></span>
-              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={event => setPhoto(event.target.files?.[0])} />
+              <Camera /><span><b>Add one photo</b><small>Photo from your camera or library · 15 MB max</small></span>
+              <input type="file" accept="image/*" onChange={event => setPhoto(event.target.files?.[0])} />
             </label>
             <div className="media-picker voice-picker">
               <Mic /><span><b>Record a voice note</b><small>Up to 2 minutes</small></span>
@@ -355,8 +368,12 @@ export function PublicReportForm({ workspaceSlug, heading = "Report what is happ
             </div>
           )}
           {error && <div className="report-error" role="alert"><AlertTriangle />{error}</div>}
-          <button className="submit-report" disabled={busy || recording || transcribing}><Upload />{busy ? "Sending report…" : transcribing ? "Transcribing voice…" : "Send report"}</button>
-          <p className="report-privacy">Do not put yourself in danger to take photos or recordings. Your evidence is stored privately for operator review.</p>
+          <button className="submit-report" disabled={busy || recording}><Upload />{busy ? "Sending report…" : "Send report"}</button>
+          <p className="report-privacy">
+            Do not put yourself in danger to take photos or recordings. Your report is reviewed by operators and
+            processed by third-party services (OpenAI for translation, Twilio for SMS, OpenStreetMap for locations).
+            See how your data is handled and how to delete it in the <Link href="/privacy">privacy notice</Link>.
+          </p>
         </form>
       </section>
     </main>
