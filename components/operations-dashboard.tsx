@@ -398,7 +398,7 @@ export function OperationsDashboard({ operatorEmail, workspace }: { operatorEmai
 
   const submissionReviews = state.submissions.filter(item => ["NEEDS_REVIEW", "FAILED"].includes(item.status));
   // Keyboard cursor only ranges over the rows actually rendered in the sidebar (below).
-  const visibleReviewCount = Math.min(submissionReviews.length, 3);
+  const visibleReviewCount = submissionReviews.length;
 
   useEffect(() => {
     setReviewCursor(current => Math.min(current, Math.max(visibleReviewCount - 1, 0)));
@@ -648,6 +648,13 @@ export function OperationsDashboard({ operatorEmail, workspace }: { operatorEmai
           </div>
         </header>
 
+        <nav className="mobile-tabbar" aria-label="Views">
+          {railItems.map(([id, label, Icon]) => (
+            <button key={id} aria-label={label} className={view === id ? "active" : ""} onClick={() => setView(id)}><Icon /></button>
+          ))}
+          <button aria-label="Sign out" onClick={signOut}><LogOut /></button>
+        </nav>
+
         {error && (
           <button className="ops-error" onClick={() => setError("")} role="alert" aria-live="assertive">
             <AlertTriangle size={14} />{error}<X size={13} />
@@ -735,7 +742,7 @@ export function OperationsDashboard({ operatorEmail, workspace }: { operatorEmai
 
                 {feedTab === "public" && (
                   <section id="feed-panel-public" className="public-report-list" role="tabpanel" aria-label="Public reports">
-                    {state.submissions.slice(0, 8).map(item => (
+                    {state.submissions.map(item => (
                       <button key={item.id} onClick={() => item.status === "FUSED" && item.incidentId ? focusIncident(item.incidentId) : setReviewId(item.id)}>
                         <span className={`submission-state state-${item.status.toLowerCase()}`}>{submissionStatusLabels[item.status]}</span>
                         <div><small>{item.id} · {item.channel}</small><b>{item.extraction?.summary || item.rawText || "Media report awaiting analysis"}</b><em>{item.locationText || item.extraction?.location || "Location pending"}</em></div>
@@ -753,7 +760,7 @@ export function OperationsDashboard({ operatorEmail, workspace }: { operatorEmai
                         <kbd>j</kbd><kbd>k</kbd> select · <kbd>a</kbd> approve · <kbd>r</kbd> reject
                       </p>
                     )}
-                    {submissionReviews.slice(0, 3).map((item, index) => (
+                    {submissionReviews.map((item, index) => (
                       <button
                         key={item.id}
                         className={index === reviewCursor ? "review-report active" : "review-report"}
@@ -764,7 +771,7 @@ export function OperationsDashboard({ operatorEmail, workspace }: { operatorEmai
                         <p>{item.error || item.locationText || item.extraction?.location || "Open report to review extracted fields"}</p>
                       </button>
                     ))}
-                    {pending.slice(0, 2).map(r => (
+                    {pending.map(r => (
                       <article
                         key={r.id}
                         className={report?.id === r.id ? "review-match active" : "review-match"}
@@ -2236,7 +2243,8 @@ function SubmissionReview({
         <footer>
           <div className="reject-control">
             <label className="sr-only" htmlFor={`reject-${submission.id}`}>Reason for rejection</label>
-            <input id={`reject-${submission.id}`} value={rejectReason} onChange={event => setRejectReason(event.target.value)} placeholder="Reason for rejection" />
+            <input id={`reject-${submission.id}`} value={rejectReason} onChange={event => setRejectReason(event.target.value)} placeholder="Reason (min 3 characters)" />
+            {rejectReason.trim().length > 0 && rejectReason.trim().length < 3 && <small className="reject-hint">Add a bit more detail to reject.</small>}
             <button disabled={busy || rejectReason.trim().length < 3} onClick={() => action("reject", { reason: rejectReason })}>Reject</button>
           </div>
           <button disabled={busy} onClick={() => action("retry")}>Retry processing</button>
@@ -2349,8 +2357,8 @@ function IntakeModal({
           <label><span>LOCATION *</span><input name="location" required placeholder="City, region…" autoComplete="off" /></label>
           <label><span>LANDMARK</span><input name="landmark" placeholder="Nearby landmark…" autoComplete="off" /></label>
           <label><span>VICTIM RANGE</span><input name="victims" pattern="[0-9]+-[0-9]+" placeholder="8-12" autoComplete="off" /></label>
-          <label><span>LATITUDE *</span><input name="lat" type="number" step="any" min="-90" max="90" defaultValue="34.05" required /></label>
-          <label><span>LONGITUDE *</span><input name="lon" type="number" step="any" min="-180" max="180" defaultValue="-118.24" required /></label>
+          <label><span>LATITUDE *</span><input name="lat" type="number" step="any" min="-90" max="90" placeholder="e.g. 47.6553" required /></label>
+          <label><span>LONGITUDE *</span><input name="lon" type="number" step="any" min="-180" max="180" placeholder="e.g. -122.3035" required /></label>
           <label className="wide upload-field">
             <span>MEDIA EVIDENCE <em>optional · max 15&nbsp;MB</em></span>
             <input
