@@ -2,7 +2,9 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 const devBypass = () =>
-  process.env.NODE_ENV !== "production" && process.env.MOSAIC_DEV_AUTH_BYPASS === "true";
+  process.env.NODE_ENV === "development" &&
+  process.env.MOSAIC_DEV_AUTH_BYPASS === "true" &&
+  !(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
 
 export async function middleware(request: NextRequest) {
   const isDashboard = request.nextUrl.pathname.startsWith("/dashboard");

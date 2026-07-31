@@ -81,7 +81,7 @@ export async function POST(request: NextRequest) {
       location: locationDetails?.facilityName || parsed.location,
       landmark: locationDetails?.facilityName || parsed.landmark || parsed.location,
       victims: parsed.victims,
-      lat: parsed.lat,
+      lat: locationDetails?.lat ?? parsed.lat,
       lon: locationDetails?.lon ?? parsed.lon,
       confidence: 0,
       contribution: `Operator-submitted ${file.type} evidence.`,

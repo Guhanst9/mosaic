@@ -316,7 +316,7 @@ export default function IncidentMap({
           fillColor: highlighted ? panel : reportFill,
           fillOpacity: highlighted ? 1 : 0.85
         });
-        dot.bindTooltip(`${report.id} · ${report.translated}`, { direction: "top", opacity: 0.92 });
+        dot.bindTooltip(`${escapeHtml(report.id)} · ${escapeHtml(report.translated)}`, { direction: "top", opacity: 0.92 });
         dot.on("click", () => selectReportRef.current(report));
         layer.addLayer(dot);
       }
@@ -335,7 +335,7 @@ export default function IncidentMap({
         fillOpacity: 1
       });
       marker.bindTooltip(
-        `${highlightedSubmission.id} · ${highlightedSubmission.extraction?.summary || highlightedSubmission.rawText || "Needs review"}`,
+        `${escapeHtml(highlightedSubmission.id)} · ${escapeHtml(highlightedSubmission.extraction?.summary || highlightedSubmission.rawText || "Needs review")}`,
         { direction: "top", opacity: 0.92 }
       );
       layer.addLayer(marker);

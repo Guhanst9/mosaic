@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
       location: locationDetails?.facilityName || body.location,
       landmark: locationDetails?.facilityName || body.landmark || body.location,
       victims: body.victims,
-      lat: body.lat,
+      lat: locationDetails?.lat ?? body.lat,
       lon: locationDetails?.lon ?? body.lon,
       confidence: 0,
       contribution: "Submitted by an operator through live intake.",

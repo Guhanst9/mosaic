@@ -84,6 +84,18 @@ export function candidateScore(report: Report, incident: Incident, state: Runtim
     ? 35
     : Math.max(0, 35 - Math.max(0, km - 10) * 0.32);
 
+  // Positive-evidence gate. Geography and recency alone are not evidence that two same-type
+  // reports describe the SAME incident. Without a shared facility, near-identical coordinates,
+  // or any overlapping place/description tokens, this report starts its own incident instead of
+  // silently attaching — otherwise two distinct emergencies kilometers apart fuse on proximity.
+  const sameFacility = Boolean(incomingFacility && incomingFacility === incidentFacility);
+  const evidenceOverlap = Math.max(0, ...previous.map(r => Math.max(
+    overlap(report.translated, r.translated),
+    overlap(report.landmark, r.landmark),
+    overlap(report.location, r.location)
+  )));
+  if (!sameFacility && km >= 1 && evidenceOverlap <= 0) return 0;
+
   const semantics = 18 + Math.max(0, ...previous.map(r => overlap(report.translated, r.translated))) * 7;
 
   const latest = previous[previous.length - 1];

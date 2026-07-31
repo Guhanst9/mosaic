@@ -100,19 +100,40 @@ function sanitizeState(state: RuntimeState, workspaceId: WorkspaceId): RuntimeSt
   return state;
 }
 
+async function readSupabaseState(workspaceId: WorkspaceId): Promise<{ state: RuntimeState; version: number }> {
+  const admin = getSupabaseAdmin()!;
+  const { data, error } = await admin
+    .from("runtime_state")
+    .select("payload, version")
+    .eq("id", workspaceId)
+    .maybeSingle();
+  if (error) {
+    // A deployment that has not run the version migration yet still works, just without
+    // compare-and-swap protection. Fall back to reading payload alone.
+    if (!isMissingVersionColumn(error)) throw error;
+    const fallback = await admin.from("runtime_state").select("payload").eq("id", workspaceId).maybeSingle();
+    if (fallback.error) throw fallback.error;
+    if (!fallback.data) {
+      const initial = emptyState(workspaceId);
+      await persistSupabase(workspaceId, initial);
+      return { state: initial, version: 0 };
+    }
+    return { state: sanitizeState({ ...emptyState(workspaceId), ...(fallback.data.payload as RuntimeState) }, workspaceId), version: 0 };
+  }
+  if (!data) {
+    const initial = emptyState(workspaceId);
+    await persistSupabase(workspaceId, initial);
+    return { state: initial, version: 0 };
+  }
+  const version = typeof (data as { version?: number }).version === "number" ? (data as { version: number }).version : 0;
+  return { state: sanitizeState({ ...emptyState(workspaceId), ...(data.payload as RuntimeState) }, workspaceId), version };
+}
+
 export async function readState(workspaceIdInput: string = DEFAULT_WORKSPACE_ID): Promise<RuntimeState> {
   assertProductionPersistence();
   const workspaceId = normalizeWorkspaceId(workspaceIdInput);
   if (hasSupabase()) {
-    const admin = getSupabaseAdmin()!;
-    const { data, error } = await admin.from("runtime_state").select("payload").eq("id", workspaceId).maybeSingle();
-    if (error) throw error;
-    if (!data) {
-      const initial = emptyState(workspaceId);
-      await persistSupabase(workspaceId, initial);
-      return initial;
-    }
-    return sanitizeState({ ...emptyState(workspaceId), ...(data.payload as RuntimeState) }, workspaceId);
+    return (await readSupabaseState(workspaceId)).state;
   }
   const db = await getDb();
   const state = emptyState(workspaceId);
@@ -190,6 +211,13 @@ async function upsertWorkspaceRows(table: "intake_submissions" | "submission_med
   if (retryError) throw retryError;
 }
 
+function isMissingVersionColumn(error: unknown) {
+  if (!error || typeof error !== "object") return false;
+  const value = error as { code?: string; message?: string; details?: string; hint?: string };
+  const text = `${value.code ?? ""} ${value.message ?? ""} ${value.details ?? ""} ${value.hint ?? ""}`.toLowerCase();
+  return text.includes("version") && (text.includes("schema cache") || text.includes("could not find") || text.includes("pgrst204"));
+}
+
 async function persistSupabase(workspaceId: WorkspaceId, state: RuntimeState) {
   const admin = getSupabaseAdmin()!;
   const { error } = await admin.from("runtime_state").upsert({
@@ -198,7 +226,46 @@ async function persistSupabase(workspaceId: WorkspaceId, state: RuntimeState) {
     updated_at: new Date().toISOString()
   });
   if (error) throw error;
+  await persistSideTables(workspaceId, state);
+}
 
+// Compare-and-swap write for the runtime_state row. Returns false when another writer
+// advanced the version first (the caller re-reads and replays the mutation). Side tables
+// are idempotent upserts keyed by id, safe to re-run on retry.
+async function persistSupabaseCAS(workspaceId: WorkspaceId, state: RuntimeState, expectedVersion: number): Promise<boolean> {
+  const admin = getSupabaseAdmin()!;
+  const now = new Date().toISOString();
+  const { data, error } = await admin
+    .from("runtime_state")
+    .update({ payload: state, updated_at: now, version: expectedVersion + 1 })
+    .eq("id", workspaceId)
+    .eq("version", expectedVersion)
+    .select("id");
+  if (error) {
+    if (!isMissingVersionColumn(error)) throw error;
+    // Migration not applied: fall back to a blind upsert (no concurrency protection).
+    await persistSupabase(workspaceId, state);
+    return true;
+  }
+  if (Array.isArray(data) && data.length > 0) {
+    await persistSideTables(workspaceId, state);
+    return true;
+  }
+  // No row matched: either the row does not exist yet (first write) or the version moved.
+  if (expectedVersion === 0) {
+    const { error: insertError } = await admin
+      .from("runtime_state")
+      .insert({ id: workspaceId, payload: state, updated_at: now, version: 1 });
+    if (!insertError) {
+      await persistSideTables(workspaceId, state);
+      return true;
+    }
+    // Row appeared concurrently — treat as a conflict and let the caller retry.
+  }
+  return false;
+}
+
+async function persistSideTables(workspaceId: WorkspaceId, state: RuntimeState) {
   if (state.submissions.length) {
     await upsertWorkspaceRows("intake_submissions", state.submissions.map(item => ({
       id: item.id,
@@ -247,12 +314,12 @@ async function persistSupabase(workspaceId: WorkspaceId, state: RuntimeState) {
   }
 }
 
-// Serialize mutations so concurrent API calls read-modify-write atomically.
-let queue = Promise.resolve();
-export function mutateState<T>(workspaceIdOrMutation: string | ((state: RuntimeState) => T | Promise<T>), maybeMutation?: (state: RuntimeState) => T | Promise<T>): Promise<T> {
-  const workspaceId = typeof workspaceIdOrMutation === "string" ? normalizeWorkspaceId(workspaceIdOrMutation) : DEFAULT_WORKSPACE_ID;
-  const mutation = typeof workspaceIdOrMutation === "string" ? maybeMutation! : workspaceIdOrMutation;
-  const operation = queue.then(async () => {
+const MAX_CAS_ATTEMPTS = 6;
+
+async function runMutation<T>(workspaceId: WorkspaceId, mutation: (state: RuntimeState) => T | Promise<T>): Promise<T> {
+  // Local SQLite is a single process guarded by the in-process queue and an IMMEDIATE
+  // transaction, so a plain read-modify-write is already atomic there.
+  if (!hasSupabase()) {
     const state = await readState(workspaceId);
     const result = await mutation(state);
     await writeState(workspaceId, state);
@@ -263,7 +330,27 @@ export function mutateState<T>(workspaceIdOrMutation: string | ((state: RuntimeS
     // source of truth even if search is temporarily unavailable.
     await reindexAll(state, workspaceId);
     return result;
-  });
+  }
+  // Supabase: optimistic concurrency so concurrent serverless instances cannot silently
+  // overwrite each other. Re-read and replay the mutation on a version conflict.
+  for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt++) {
+    const { state, version } = await readSupabaseState(workspaceId);
+    const result = await mutation(state);
+    const committed = await persistSupabaseCAS(workspaceId, state, version);
+    if (committed) {
+      scheduleReindex(state, workspaceId);
+      return result;
+    }
+  }
+  throw new Error(`runtime_state write conflict: exceeded ${MAX_CAS_ATTEMPTS} retries for workspace ${workspaceId}`);
+}
+
+// Serialize mutations within a process; cross-instance safety comes from the CAS in runMutation.
+let queue = Promise.resolve();
+export function mutateState<T>(workspaceIdOrMutation: string | ((state: RuntimeState) => T | Promise<T>), maybeMutation?: (state: RuntimeState) => T | Promise<T>): Promise<T> {
+  const workspaceId = typeof workspaceIdOrMutation === "string" ? normalizeWorkspaceId(workspaceIdOrMutation) : DEFAULT_WORKSPACE_ID;
+  const mutation = typeof workspaceIdOrMutation === "string" ? maybeMutation! : workspaceIdOrMutation;
+  const operation = queue.then(() => runMutation(workspaceId, mutation));
   queue = operation.then(() => undefined, () => undefined);
   return operation;
 }
