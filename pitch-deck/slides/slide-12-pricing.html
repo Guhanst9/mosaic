@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MOSAIC: Pricing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-page:#f5f6f8; --ink:#182338; --ink-sub:#5b6678; --ink-faint:#8792a3;
+    --accent:#2b5fc4; --accent-deep:#204a9d; --accent-tint:#eef1fb;
+    --hazard:#cf4c2c; --hazard-tint:#fdf1ec;
+    --success:#147a58; --success-tint:#e5f4ec; --success-line:#a9d3c1;
+    --warning:#a26312; --warning-tint:#fbf1de;
+    --gray:#8792a3;
+    --line:rgba(24,35,56,.1); --r-lg:14px; --r-md:10px;
+    --sans:'Inter',ui-sans-serif,system-ui,sans-serif;
+    --display:'Space Grotesk','Inter',sans-serif;
+    --mono:'JetBrains Mono',ui-monospace,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;background:#d8dbe1;overflow:hidden;}
+  body{display:flex;align-items:center;justify-content:center;font-family:var(--sans);}
+  .slide{
+    width:1280px;height:720px;position:absolute;top:50%;left:50%;
+    background:var(--bg-page); color:var(--ink); overflow:hidden;
+    box-shadow:0 40px 100px rgba(0,0,0,.5);
+    padding:56px 64px 0 64px;
+  }
+  .accent-bar{position:absolute; left:0; right:0; bottom:0; height:6px; background:linear-gradient(90deg,var(--accent),var(--accent-deep));}
+  .headline{margin-top:24px; font-family:var(--display); font-weight:700; font-size:34px; max-width:900px; line-height:1.25;}
+  .sub{margin-top:8px; font-size:14.5px; color:var(--ink-sub); max-width:760px; line-height:1.5;}
+
+  .tiers{display:flex; gap:22px; margin-top:28px; align-items:stretch;}
+  .tier{
+    flex:1; background:#fff; border:1px solid var(--line); border-radius:var(--r-lg);
+    padding:26px 26px 22px; box-shadow:0 10px 26px rgba(24,35,56,.06);
+    display:flex; flex-direction:column;
+  }
+  .tier.featured{
+    background:var(--ink); border-color:var(--ink);
+    box-shadow:0 20px 44px rgba(24,35,56,.28);
+    transform:translateY(-10px);
+    position:relative;
+  }
+  .badge{
+    position:absolute; top:-13px; left:50%; transform:translateX(-50%);
+    background:var(--accent); color:#fff; font-size:11px; font-weight:800;
+    letter-spacing:.08em; text-transform:uppercase; padding:5px 14px; border-radius:999px;
+    box-shadow:0 6px 14px rgba(24,35,56,.22);
+  }
+
+  .tier-name{font-family:var(--display); font-weight:700; font-size:18px;}
+  .tier.featured .tier-name{color:#fff;}
+  .tier-for{font-size:12.5px; color:var(--ink-faint); margin-top:4px; line-height:1.4; min-height:32px;}
+  .tier.featured .tier-for{color:#aab2c4;}
+
+  .price-row{display:flex; align-items:baseline; gap:6px; margin-top:18px;}
+  .price{font-family:var(--display); font-weight:800; font-size:38px;}
+  .tier.featured .price{color:#fff;}
+  .price-unit{font-size:12.5px; color:var(--ink-faint); font-weight:600;}
+  .tier.featured .price-unit{color:#8b93a8;}
+  .price-note{font-family:var(--mono); font-size:11px; color:var(--ink-faint); margin-top:5px;}
+  .tier.featured .price-note{color:#8b93a8;}
+
+  .divider{height:1px; background:var(--line); margin:18px 0 16px;}
+  .tier.featured .divider{background:rgba(255,255,255,.14);}
+
+  .feat-list{list-style:none; display:flex; flex-direction:column; gap:10px; flex:1;}
+  .feat-list li{display:flex; align-items:flex-start; gap:9px; font-size:13px; color:var(--ink-sub); line-height:1.45;}
+  .tier.featured .feat-list li{color:#cfd4de;}
+  .feat-list svg{width:15px; height:15px; flex-shrink:0; margin-top:1px; color:var(--success);}
+  .tier.featured .feat-list svg{color:#6fd6a8;}
+
+  .cta{
+    margin-top:20px; text-align:center; font-size:13px; font-weight:700;
+    padding:11px; border-radius:999px; border:1px solid var(--line); color:var(--accent-deep);
+  }
+  .tier.featured .cta{background:var(--accent); border-color:var(--accent); color:#fff;}
+
+  .foot-row{display:flex; align-items:center; justify-content:space-between; margin-top:20px;}
+  .foot-note{font-size:12.5px; color:var(--ink-sub);}
+  .foot-tag{display:inline-flex; align-items:center; gap:8px; font-size:12px; font-weight:700; color:var(--success); background:var(--success-tint); border:1px solid var(--success-line); padding:6px 12px; border-radius:999px;}
+</style>
+</head>
+<body>
+<div class="slide" id="slide">
+  <div class="headline">One platform, priced to how an agency actually rolls out.</div>
+  <div class="sub">Per-agency subscription, billed annually. Every tier runs the same intake &rarr; extraction &rarr; fusion &rarr; triage pipeline: tiers scale on volume, integration depth, and isolation, not on withholding features.</div>
+
+  <div class="tiers">
+    <div class="tier">
+      <div class="tier-name">Campus</div>
+      <div class="tier-for">University &amp; campus safety pilots: single department, one report channel.</div>
+      <div class="price-row"><div class="price">$1.2K</div><div class="price-unit">/ month</div></div>
+      <div class="price-note">billed annually · up to 500 reports/mo</div>
+      <div class="divider"></div>
+      <ul class="feat-list">
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 12l5 5L20 6"/></svg>Public intake form + operator dashboard</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 12l5 5L20 6"/></svg>AI extraction, fusion &amp; triage</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 12l5 5L20 6"/></svg>Single-language translated reply</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 12l5 5L20 6"/></svg>Email support, 1 business-day SLA</li>
+      </ul>
+      <div class="cta">Start a pilot</div>
+    </div>
+
+    <div class="tier featured">
+      <div class="badge">Most deployed</div>
+      <div class="tier-name">Agency</div>
+      <div class="tier-for">City 911/311 or fire &amp; EMS department: one dispatch center, live CAD tie-in.</div>
+      <div class="price-row"><div class="price">$6.5K</div><div class="price-unit">/ month</div></div>
+      <div class="price-note">billed annually · up to 10K reports/mo</div>
+      <div class="divider"></div>
+      <ul class="feat-list">
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 12l5 5L20 6"/></svg>Everything in Campus</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 12l5 5L20 6"/></svg>CAD integration &amp; live dispatch handoff</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 12l5 5L20 6"/></svg>Typesense geosearch + resource matching</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 12l5 5L20 6"/></svg>Multi-language intake &amp; reply</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 12l5 5L20 6"/></svg>Full audit trail, 24/7 on-call SLA</li>
+      </ul>
+      <div class="cta">Book a pilot review</div>
+    </div>
+
+    <div class="tier">
+      <div class="tier-name">Regional</div>
+      <div class="tier-for">Multi-agency county or state deployment: isolated tenants, shared command view.</div>
+      <div class="price-row"><div class="price">Custom</div></div>
+      <div class="price-note">volume-based · unlimited reports/mo</div>
+      <div class="divider"></div>
+      <ul class="feat-list">
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 12l5 5L20 6"/></svg>Everything in Agency</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 12l5 5L20 6"/></svg>Multi-tenant isolation, per-agency data</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 12l5 5L20 6"/></svg>Cross-agency resource &amp; mutual-aid view</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 12l5 5L20 6"/></svg>Dedicated success engineer</li>
+      </ul>
+      <div class="cta">Talk to us</div>
+    </div>
+  </div>
+
+  <div class="foot-row">
+    <div class="foot-note">Illustrative planning figures for this pitch, not yet a finalized pricing model.</div>
+    <div class="foot-tag">No per-seat charge: priced per agency, not per operator</div>
+  </div>
+
+  <div class="accent-bar"></div>
+</div>
+<div id="deckNav" style="position:fixed;bottom:22px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;z-index:9999;font-family:ui-sans-serif,system-ui,sans-serif;">
+  <button id="navPrev" style="width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(20,22,28,.72);color:#fff;font-size:18px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;">‹</button>
+  <span style="color:#cfd4de;font-size:12.5px;font-weight:600;min-width:50px;text-align:center;">12 / 13</span>
+  <button id="navNext" style="width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(20,22,28,.72);color:#fff;font-size:18px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;">›</button>
+</div>
+<script>
+  function fit(){var s=document.getElementById('slide');var scale=Math.min(window.innerWidth/1280,window.innerHeight/720,1);s.style.transform='translate(-50%,-50%) scale('+scale+')';}
+  window.addEventListener('resize',fit); fit();
+
+  var prevUrl='slide-11-budget.html', nextUrl='slide-13-next-steps.html';
+  var navPrev=document.getElementById('navPrev'), navNext=document.getElementById('navNext');
+  function goTo(u){ if(u) location.href=u; }
+  if(prevUrl){ navPrev.onclick=function(){goTo(prevUrl);}; } else { navPrev.disabled=true; navPrev.style.opacity='.25'; navPrev.style.cursor='default'; }
+  if(nextUrl){ navNext.onclick=function(){goTo(nextUrl);}; } else { navNext.disabled=true; navNext.style.opacity='.25'; navNext.style.cursor='default'; }
+  document.addEventListener('keydown',function(e){
+    if((e.key==='ArrowRight'||e.key===' ') && nextUrl) goTo(nextUrl);
+    if(e.key==='ArrowLeft' && prevUrl) goTo(prevUrl);
+  });
+</script>
+</body>
+</html>

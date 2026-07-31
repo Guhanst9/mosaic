@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MOSAIC: Two Problems</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-page:#f5f6f8; --ink:#182338; --ink-sub:#5b6678; --ink-faint:#8792a3;
+    --accent:#2b5fc4; --accent-deep:#204a9d; --accent-tint:#eef1fb;
+    --hazard:#cf4c2c; --hazard-tint:#fdf1ec; --hazard-line:#efcabd; --hazard-deep:#963929;
+    --line:rgba(24,35,56,.1); --r-lg:14px;
+    --sans:'Inter',ui-sans-serif,system-ui,sans-serif;
+    --display:'Space Grotesk','Inter',sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;background:#d8dbe1;overflow:hidden;}
+  body{display:flex;align-items:center;justify-content:center;font-family:var(--sans);}
+  .slide{
+    width:1280px;height:720px;position:absolute;top:50%;left:50%;
+    background:var(--bg-page); color:var(--ink); overflow:hidden;
+    box-shadow:0 40px 100px rgba(0,0,0,.5);
+    padding:56px 64px 0 64px;
+  }
+  .accent-bar{position:absolute; left:0; right:0; bottom:0; height:6px; background:linear-gradient(90deg,var(--accent),var(--accent-deep));}
+  .headline{margin-top:24px; font-family:var(--display); font-weight:700; font-size:38px;}
+
+  .cards{display:flex; gap:28px; margin-top:32px; height:400px;}
+  .card{flex:1; background:#fff; border-radius:var(--r-lg); border:1px solid var(--line); box-shadow:0 12px 30px rgba(24,35,56,.08); padding:34px; display:flex; flex-direction:column;}
+  .card .icon-wrap{width:64px; height:64px; border-radius:16px; display:flex; align-items:center; justify-content:center; margin-bottom:22px;}
+  .card.chaos .icon-wrap{background:var(--accent-tint);}
+  .card.cost .icon-wrap{background:var(--hazard-tint);}
+  .card .icon-wrap svg{width:30px;height:30px;}
+  .card.chaos svg{color:var(--accent-deep);}
+  .card.cost svg{color:var(--hazard);}
+  .card h3{font-family:var(--display); font-weight:700; font-size:24px; letter-spacing:.02em; margin-bottom:14px;}
+  .card p{font-size:17px; color:var(--ink-sub); line-height:1.55; max-width:380px;}
+
+  .chaos-tags{display:flex; flex-wrap:wrap; gap:8px; margin-top:auto; padding-top:22px;}
+  .chaos-tags span{font-size:12.5px; font-weight:600; color:var(--accent-deep); background:var(--accent-tint); border:1px solid rgba(43,95,196,.18); padding:5px 11px; border-radius:999px;}
+
+  .cost-stat{margin-top:auto; padding-top:14px;}
+  .cost-stat .big{font-family:var(--display); font-weight:800; font-size:76px; color:var(--hazard); line-height:1;}
+  .cost-stat .lbl{font-size:13px; font-weight:700; color:var(--hazard-deep); text-transform:uppercase; letter-spacing:.06em; margin-top:6px;}
+
+  .footer-note{position:absolute; bottom:52px; left:0; right:0; text-align:center; font-size:13.5px; color:var(--ink-sub);}
+  .cite{position:absolute; bottom:20px; right:64px; font-size:12.5px; color:var(--ink-sub);}
+</style>
+</head>
+<body>
+<div class="slide" id="slide">
+  <div class="headline">This poses 2 problems</div>
+
+  <div class="cards">
+    <div class="card chaos">
+      <div class="icon-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="6" cy="6" r="2.4"/><circle cx="18" cy="7" r="2.4"/><circle cx="8" cy="17" r="2.4"/><circle cx="17" cy="16" r="2.4"/><circle cx="13" cy="9" r="1.6"/></svg>
+      </div>
+      <h3>Raw chaos</h3>
+      <p>Text, photos, voice, duplicates: different formats, all urgent.</p>
+      <div class="chaos-tags">
+        <span>Unstructured text</span><span>Photo evidence</span><span>Voice notes</span><span>Duplicate reports</span>
+      </div>
+    </div>
+    <div class="card cost">
+      <div class="icon-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.6 2.6M9 2h6"/></svg>
+      </div>
+      <h3>The cost of slow</h3>
+      <p>Every minute of delay cuts survival odds.</p>
+      <div class="cost-stat">
+        <div class="big">5–12%</div>
+        <div class="lbl">lower survival, per minute delayed</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer-note">MOSAIC is not 911 and does not dispatch emergency services.</div>
+  <div class="cite">Source: Timing is survival, modeling how earlier calls improve cardiac arrest outcomes</div>
+  <div class="accent-bar"></div>
+</div>
+<div id="deckNav" style="position:fixed;bottom:22px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;z-index:9999;font-family:ui-sans-serif,system-ui,sans-serif;">
+  <button id="navPrev" style="width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(20,22,28,.72);color:#fff;font-size:18px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;">‹</button>
+  <span style="color:#cfd4de;font-size:12.5px;font-weight:600;min-width:50px;text-align:center;">04 / 13</span>
+  <button id="navNext" style="width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(20,22,28,.72);color:#fff;font-size:18px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;">›</button>
+</div>
+<script>
+  function fit(){var s=document.getElementById('slide');var scale=Math.min(window.innerWidth/1280,window.innerHeight/720,1);s.style.transform='translate(-50%,-50%) scale('+scale+')';}
+  window.addEventListener('resize',fit); fit();
+
+  var prevUrl='slide-03-problem-validation.html', nextUrl='slide-05-solution.html';
+  var navPrev=document.getElementById('navPrev'), navNext=document.getElementById('navNext');
+  function goTo(u){ if(u) location.href=u; }
+  if(prevUrl){ navPrev.onclick=function(){goTo(prevUrl);}; } else { navPrev.disabled=true; navPrev.style.opacity='.25'; navPrev.style.cursor='default'; }
+  if(nextUrl){ navNext.onclick=function(){goTo(nextUrl);}; } else { navNext.disabled=true; navNext.style.opacity='.25'; navNext.style.cursor='default'; }
+  document.addEventListener('keydown',function(e){
+    if((e.key==='ArrowRight'||e.key===' ') && nextUrl) goTo(nextUrl);
+    if(e.key==='ArrowLeft' && prevUrl) goTo(prevUrl);
+  });
+</script>
+</body>
+</html>

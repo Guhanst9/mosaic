@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MOSAIC: Problem</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-page:#f5f6f8; --ink:#182338; --ink-sub:#5b6678; --ink-faint:#8792a3;
+    --accent:#2b5fc4; --accent-deep:#204a9d; --accent-tint:#eef1fb;
+    --hazard:#cf4c2c; --hazard-tint:#fdf1ec; --hazard-line:#efcabd;
+    --line:rgba(24,35,56,.1); --r-lg:14px;
+    --sans:'Inter',ui-sans-serif,system-ui,sans-serif;
+    --display:'Space Grotesk','Inter',sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;background:#d8dbe1;overflow:hidden;}
+  body{display:flex;align-items:center;justify-content:center;font-family:var(--sans);}
+  .slide{
+    width:1280px;height:720px;position:absolute;top:50%;left:50%;
+    background:var(--bg-page); color:var(--ink); overflow:hidden;
+    box-shadow:0 40px 100px rgba(0,0,0,.5);
+    padding:56px 64px 0 64px;
+  }
+  .accent-bar{position:absolute; left:0; right:0; bottom:0; height:6px; background:linear-gradient(90deg,var(--accent),var(--accent-deep));}
+  .headline{margin-top:26px; font-family:var(--display); font-weight:700; font-size:44px; line-height:1.22; max-width:920px;}
+  .headline .big{color:var(--accent); font-size:64px; letter-spacing:-.01em;}
+
+  .scene{
+    margin-top:34px; height:340px; border-radius:var(--r-lg); background:#12182a;
+    position:relative; overflow:hidden; box-shadow:0 18px 44px rgba(24,35,56,.22);
+  }
+  .scene .radar{position:absolute; top:50%; left:50%; width:640px; height:640px; transform:translate(-50%,-50%);}
+  .scene .radar circle{fill:none; stroke:rgba(120,150,220,.14); stroke-width:1;}
+
+  .monitors{position:relative; z-index:2; height:100%; display:flex; align-items:center; justify-content:center; gap:22px; padding:0 40px;}
+  .mon{width:190px; height:230px; background:#182338; border:1px solid rgba(120,150,220,.25); border-radius:10px; padding:14px; position:relative; box-shadow:0 8px 20px rgba(0,0,0,.35);}
+  .mon .dot-row{display:flex; gap:5px; margin-bottom:10px;}
+  .mon .dot-row span{width:6px;height:6px;border-radius:50%;background:rgba(158,179,232,.5);}
+  .mon .label{font-size:10.5px; color:#9db3e8; letter-spacing:.08em; text-transform:uppercase; font-weight:700; margin-bottom:8px;}
+  .wave{display:flex; align-items:flex-end; gap:3px; height:70px;}
+  .wave span{flex:1; background:linear-gradient(180deg,#5ecf8e,#2b5fc4); border-radius:2px;}
+  .map-pin{width:100%; height:76px; border-radius:6px; background:rgba(120,150,220,.12); display:flex; align-items:center; justify-content:center;}
+  .badge-count{position:absolute; top:-10px; right:-10px; background:var(--hazard); color:#fff; font-size:11px; font-weight:800; padding:3px 8px; border-radius:999px;}
+  .headset{position:absolute; bottom:18px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:10px; background:rgba(255,255,255,.06); border:1px solid rgba(120,150,220,.2); padding:8px 16px; border-radius:999px; z-index:2;}
+  .headset svg{width:18px;height:18px; color:#9db3e8;}
+  .headset span{font-size:12px; color:#c7d3ee; font-weight:600; letter-spacing:.03em;}
+
+  .cite{position:absolute; bottom:20px; right:64px; font-size:12.5px; color:var(--ink-sub);}
+</style>
+</head>
+<body>
+<div class="slide" id="slide">
+  <div class="headline">In some emergencies, dispatcher cognitive overload hits in <span class="big">90 seconds.</span></div>
+
+  <div class="scene">
+    <svg class="radar" viewBox="0 0 640 640"><circle cx="320" cy="320" r="120"/><circle cx="320" cy="320" r="200"/><circle cx="320" cy="320" r="280"/></svg>
+    <div class="monitors">
+      <div class="mon">
+        <div class="dot-row"><span></span><span></span><span></span></div>
+        <div class="label">Voice Line</div>
+        <div class="wave">
+          <span style="height:40%"></span><span style="height:70%"></span><span style="height:30%"></span>
+          <span style="height:85%"></span><span style="height:50%"></span><span style="height:65%"></span>
+          <span style="height:35%"></span><span style="height:75%"></span>
+        </div>
+        <div class="badge-count">×6</div>
+      </div>
+      <div class="mon">
+        <div class="dot-row"><span></span><span></span><span></span></div>
+        <div class="label">Incoming SMS</div>
+        <div class="map-pin">
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#9db3e8" stroke-width="1.6"><path d="M12 21s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="9" r="2.4"/></svg>
+        </div>
+        <div style="margin-top:10px; font-size:11px; color:#7484a8;">3 unread reports</div>
+        <div class="badge-count">×3</div>
+      </div>
+      <div class="mon">
+        <div class="dot-row"><span></span><span></span><span></span></div>
+        <div class="label">Live Map</div>
+        <div class="map-pin" style="height:100px;">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#5ecf8e" stroke-width="1.6"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg>
+        </div>
+        <div class="badge-count pulse">×9</div>
+      </div>
+    </div>
+    <div class="headset">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 13a9 9 0 0 1 18 0"/><rect x="3" y="13" width="4" height="7" rx="1.5"/><rect x="17" y="13" width="4" height="7" rx="1.5"/></svg>
+      <span>1 operator · 18 live signals</span>
+    </div>
+  </div>
+
+  <div class="cite">Source: Cognitive Workload for Dispatchers Remains at Dangerous Levels, Draper Laboratory exercise study</div>
+  <div class="accent-bar"></div>
+</div>
+<div id="deckNav" style="position:fixed;bottom:22px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;z-index:9999;font-family:ui-sans-serif,system-ui,sans-serif;">
+  <button id="navPrev" style="width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(20,22,28,.72);color:#fff;font-size:18px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;">‹</button>
+  <span style="color:#cfd4de;font-size:12.5px;font-weight:600;min-width:50px;text-align:center;">02 / 13</span>
+  <button id="navNext" style="width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(20,22,28,.72);color:#fff;font-size:18px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;">›</button>
+</div>
+<script>
+  function fit(){var s=document.getElementById('slide');var scale=Math.min(window.innerWidth/1280,window.innerHeight/720,1);s.style.transform='translate(-50%,-50%) scale('+scale+')';}
+  window.addEventListener('resize',fit); fit();
+
+  var prevUrl='slide-01-cover.html', nextUrl='slide-03-problem-validation.html';
+  var navPrev=document.getElementById('navPrev'), navNext=document.getElementById('navNext');
+  function goTo(u){ if(u) location.href=u; }
+  if(prevUrl){ navPrev.onclick=function(){goTo(prevUrl);}; } else { navPrev.disabled=true; navPrev.style.opacity='.25'; navPrev.style.cursor='default'; }
+  if(nextUrl){ navNext.onclick=function(){goTo(nextUrl);}; } else { navNext.disabled=true; navNext.style.opacity='.25'; navNext.style.cursor='default'; }
+  document.addEventListener('keydown',function(e){
+    if((e.key==='ArrowRight'||e.key===' ') && nextUrl) goTo(nextUrl);
+    if(e.key==='ArrowLeft' && prevUrl) goTo(prevUrl);
+  });
+</script>
+</body>
+</html>

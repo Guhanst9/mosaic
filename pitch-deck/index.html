@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MOSAIC: Pitch Deck Mockups</title>
+<style>
+  *{box-sizing:border-box;}
+  body{margin:0; background:#14161c; font-family:ui-sans-serif,system-ui,sans-serif; padding:40px;}
+  h1{color:#fff; font-size:22px; margin-bottom:6px;}
+  p{color:#8792a3; font-size:14px; margin-bottom:28px;}
+  .grid{display:grid; grid-template-columns:repeat(3,1fr); gap:28px;}
+  .card{background:#1c1f27; border-radius:12px; overflow:hidden; border:1px solid rgba(255,255,255,.08); text-decoration:none; display:block;}
+  .frame{width:100%; aspect-ratio:16/9; position:relative; overflow:hidden; background:#000;}
+  .frame iframe{width:1280px; height:720px; border:0; transform:scale(0.276); transform-origin:top left; pointer-events:none;}
+  .label{padding:12px 16px; color:#e6e9ef; font-size:13.5px; font-weight:600;}
+</style>
+</head>
+<body>
+  <h1>MOSAIC: Pitch Deck Mockups</h1>
+  <p>Slide 7 (System Architecture) is generated separately via Gemini. See gemini-diagram-prompt.md; drop the output into the deck once it's rendered.</p>
+  <div class="grid" id="grid"></div>
+<script>
+  const slides = [
+    ["01","Cover","slides/slide-01-cover.html"],
+    ["02","Problem: Hook","slides/slide-02-problem-hook.html"],
+    ["03","Problem: Validation","slides/slide-03-problem-validation.html"],
+    ["04","Two Problems","slides/slide-04-two-problems.html"],
+    ["05","Solution","slides/slide-05-solution.html"],
+    ["06","Demo Pipeline","slides/slide-06-demo.html"],
+    ["07","System Architecture","slides/slide-07-architecture.html"],
+    ["08","Search: Typesense","slides/slide-08-search-typesense.html"],
+    ["09","Design System","slides/slide-09-design-system.html"],
+    ["10","Impact","slides/slide-10-impact.html"],
+    ["11","Budget","slides/slide-11-budget.html"],
+    ["12","Pricing","slides/slide-12-pricing.html"],
+    ["13","Next Steps","slides/slide-13-next-steps.html"],
+  ];
+  const grid = document.getElementById('grid');
+  slides.forEach(([num,name,path])=>{
+    const a = document.createElement('a');
+    a.href=path; a.target='_blank';
+    a.className='card';
+    const frame=document.createElement('div'); frame.className='frame';
+    const iframe=document.createElement('iframe'); iframe.src=path;
+    frame.appendChild(iframe);
+    const label=document.createElement('div'); label.className='label'; label.textContent = num + '. ' + name;
+    a.appendChild(frame); a.appendChild(label);
+    grid.appendChild(a);
+  });
+</script>
+</body>
+</html>

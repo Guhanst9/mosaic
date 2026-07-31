@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MOSAIC: Budget</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-page:#f5f6f8; --ink:#182338; --ink-sub:#5b6678; --ink-faint:#8792a3;
+    --accent:#2b5fc4; --accent-deep:#204a9d; --accent-tint:#eef1fb;
+    --hazard:#cf4c2c; --hazard-tint:#fdf1ec;
+    --success:#147a58; --success-tint:#e5f4ec; --success-line:#a9d3c1;
+    --warning:#a26312; --warning-tint:#fbf1de;
+    --gray:#8792a3;
+    --line:rgba(24,35,56,.1); --r-lg:14px;
+    --sans:'Inter',ui-sans-serif,system-ui,sans-serif;
+    --display:'Space Grotesk','Inter',sans-serif;
+    --mono:'JetBrains Mono',ui-monospace,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;background:#d8dbe1;overflow:hidden;}
+  body{display:flex;align-items:center;justify-content:center;font-family:var(--sans);}
+  .slide{
+    width:1280px;height:720px;position:absolute;top:50%;left:50%;
+    background:var(--bg-page); color:var(--ink); overflow:hidden;
+    box-shadow:0 40px 100px rgba(0,0,0,.5);
+    padding:56px 64px 0 64px;
+  }
+  .accent-bar{position:absolute; left:0; right:0; bottom:0; height:6px; background:linear-gradient(90deg,var(--accent),var(--accent-deep));}
+  .headline{margin-top:24px; font-family:var(--display); font-weight:700; font-size:34px; max-width:980px; line-height:1.25;}
+
+  .grid{display:grid; grid-template-columns:1fr 1.25fr; gap:24px; margin-top:26px;}
+  .panel{background:#fff; border:1px solid var(--line); border-radius:var(--r-lg); padding:26px 28px; box-shadow:0 10px 26px rgba(24,35,56,.07);}
+  .panel h4{font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--ink-faint); margin-bottom:16px;}
+
+  .donut-row{display:flex; align-items:center; gap:26px;}
+  .donut{width:172px; height:172px; border-radius:50%; flex-shrink:0; position:relative;
+    background:conic-gradient(var(--accent) 0% 45%, var(--success) 45% 70%, var(--warning) 70% 85%, var(--hazard) 85% 95%, var(--gray) 95% 100%);}
+  .donut-hole{position:absolute; inset:24px; background:#fff; border-radius:50%;}
+  .donut-center{position:absolute; inset:24px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;}
+  .donut-center b{font-family:var(--display); font-weight:800; font-size:30px; line-height:1;}
+  .donut-center span{font-size:10.5px; color:var(--ink-faint); font-weight:700; letter-spacing:.06em; text-transform:uppercase; margin-top:4px;}
+
+  .legend{display:flex; flex-direction:column; gap:11px; flex:1;}
+  .leg-row{display:flex; align-items:center; gap:10px;}
+  .leg-dot{width:10px; height:10px; border-radius:3px; flex-shrink:0;}
+  .leg-txt{flex:1; font-size:13.5px; font-weight:600; color:var(--ink);}
+  .leg-amt{font-family:var(--mono); font-size:12.5px; font-weight:700; color:var(--ink-sub);}
+  .leg-pct{font-family:var(--mono); font-size:11.5px; color:var(--ink-faint); width:32px; text-align:right;}
+
+  .ask-tag{display:inline-flex; align-items:center; gap:8px; margin-top:18px; font-size:12px; font-weight:700; color:var(--warning); background:var(--warning-tint); border:1px solid #f0dcae; padding:6px 12px; border-radius:999px;}
+
+  /* right: quarterly runway tied to roadmap phases */
+  .runway{display:flex; flex-direction:column; gap:14px;}
+  .q-row{display:flex; align-items:flex-start; gap:16px; padding-bottom:14px; border-bottom:1px solid var(--line);}
+  .q-row:last-child{border-bottom:none; padding-bottom:0;}
+  .q-badge{width:44px; height:44px; border-radius:10px; background:var(--accent-tint); border:1px solid rgba(43,95,196,.2); display:flex; align-items:center; justify-content:center; flex-shrink:0; font-family:var(--display); font-weight:700; font-size:14px; color:var(--accent-deep);}
+  .q-txt{flex:1;}
+  .q-txt h5{font-family:var(--display); font-weight:700; font-size:15.5px; margin-bottom:3px;}
+  .q-txt p{font-size:13px; color:var(--ink-sub); line-height:1.45;}
+  .q-spend{font-family:var(--mono); font-size:12.5px; font-weight:700; color:var(--ink-sub); background:#f1f3f6; padding:4px 10px; border-radius:6px; white-space:nowrap; flex-shrink:0;}
+
+  .footnote{margin-top:16px; font-size:12.5px; color:var(--ink-sub); text-align:center;}
+</style>
+</head>
+<body>
+<div class="slide" id="slide">
+  <div class="headline">$250K over 12 months: from campus trials to a live 911 pilot.</div>
+
+  <div class="grid">
+    <div class="panel">
+      <h4>Where it goes</h4>
+      <div class="donut-row">
+        <div class="donut">
+          <div class="donut-hole"></div>
+          <div class="donut-center"><b>$250K</b><span>Total ask</span></div>
+        </div>
+        <div class="legend">
+          <div class="leg-row"><div class="leg-dot" style="background:var(--accent);"></div><div class="leg-txt">Engineering &amp; product</div><div class="leg-amt">$112.5K</div><div class="leg-pct">45%</div></div>
+          <div class="leg-row"><div class="leg-dot" style="background:var(--success);"></div><div class="leg-txt">Pilot operations</div><div class="leg-amt">$62.5K</div><div class="leg-pct">25%</div></div>
+          <div class="leg-row"><div class="leg-dot" style="background:var(--warning);"></div><div class="leg-txt">Infra &amp; API costs</div><div class="leg-amt">$37.5K</div><div class="leg-pct">15%</div></div>
+          <div class="leg-row"><div class="leg-dot" style="background:var(--hazard);"></div><div class="leg-txt">Compliance &amp; security</div><div class="leg-amt">$25K</div><div class="leg-pct">10%</div></div>
+          <div class="leg-row"><div class="leg-dot" style="background:var(--gray);"></div><div class="leg-txt">Team &amp; admin overhead</div><div class="leg-amt">$12.5K</div><div class="leg-pct">5%</div></div>
+        </div>
+      </div>
+      <div class="ask-tag">Pre-seed · 12-month runway</div>
+    </div>
+
+    <div class="panel">
+      <h4>How the runway maps to the roadmap</h4>
+      <div class="runway">
+        <div class="q-row">
+          <div class="q-badge">Q1</div>
+          <div class="q-txt"><h5>University trials</h5><p>Campus safety pilots, infra hardening, first real usage data.</p></div>
+          <div class="q-spend">~$60K</div>
+        </div>
+        <div class="q-row">
+          <div class="q-badge">Q2</div>
+          <div class="q-txt"><h5>Build the credibility case</h5><p>Turn trial data into match-accuracy and time-saved metrics.</p></div>
+          <div class="q-spend">~$55K</div>
+        </div>
+        <div class="q-row">
+          <div class="q-badge">Q3</div>
+          <div class="q-txt"><h5>911 dispatch pilot</h5><p>CAD integration, compliance review, live pilot with a dispatch center.</p></div>
+          <div class="q-spend">~$80K</div>
+        </div>
+        <div class="q-row">
+          <div class="q-badge">Q4</div>
+          <div class="q-txt"><h5>Scale</h5><p>Multi-tenant hardening, multi-language coverage, next-round prep.</p></div>
+          <div class="q-spend">~$55K</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footnote">Illustrative planning figures for this pitch, not yet a finalized costing model.</div>
+  <div class="accent-bar"></div>
+</div>
+<div id="deckNav" style="position:fixed;bottom:22px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;z-index:9999;font-family:ui-sans-serif,system-ui,sans-serif;">
+  <button id="navPrev" style="width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(20,22,28,.72);color:#fff;font-size:18px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;">‹</button>
+  <span style="color:#cfd4de;font-size:12.5px;font-weight:600;min-width:50px;text-align:center;">11 / 13</span>
+  <button id="navNext" style="width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(20,22,28,.72);color:#fff;font-size:18px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;">›</button>
+</div>
+<script>
+  function fit(){var s=document.getElementById('slide');var scale=Math.min(window.innerWidth/1280,window.innerHeight/720,1);s.style.transform='translate(-50%,-50%) scale('+scale+')';}
+  window.addEventListener('resize',fit); fit();
+
+  var prevUrl='slide-10-impact.html', nextUrl='slide-12-pricing.html';
+  var navPrev=document.getElementById('navPrev'), navNext=document.getElementById('navNext');
+  function goTo(u){ if(u) location.href=u; }
+  if(prevUrl){ navPrev.onclick=function(){goTo(prevUrl);}; } else { navPrev.disabled=true; navPrev.style.opacity='.25'; navPrev.style.cursor='default'; }
+  if(nextUrl){ navNext.onclick=function(){goTo(nextUrl);}; } else { navNext.disabled=true; navNext.style.opacity='.25'; navNext.style.cursor='default'; }
+  document.addEventListener('keydown',function(e){
+    if((e.key==='ArrowRight'||e.key===' ') && nextUrl) goTo(nextUrl);
+    if(e.key==='ArrowLeft' && prevUrl) goTo(prevUrl);
+  });
+</script>
+</body>
+</html>

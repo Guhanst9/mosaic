@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MOSAIC: Search</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-page:#f5f6f8; --ink:#182338; --ink-sub:#5b6678; --ink-faint:#8792a3;
+    --accent:#2b5fc4; --accent-deep:#204a9d; --accent-tint:#eef1fb;
+    --warning:#a26312; --warning-tint:#fbf1de; --warning-deep:#90600f;
+    --success:#147a58; --success-tint:#e5f4ec; --success-line:#a9d3c1;
+    --line:rgba(24,35,56,.1); --r-lg:14px; --r-md:10px;
+    --sans:'Inter',ui-sans-serif,system-ui,sans-serif;
+    --display:'Space Grotesk','Inter',sans-serif;
+    --mono:'JetBrains Mono',ui-monospace,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;background:#d8dbe1;overflow:hidden;}
+  body{display:flex;align-items:center;justify-content:center;font-family:var(--sans);}
+  .slide{
+    width:1280px;height:720px;position:absolute;top:50%;left:50%;
+    background:var(--bg-page); color:var(--ink); overflow:hidden;
+    box-shadow:0 40px 100px rgba(0,0,0,.5);
+    padding:56px 64px 0 64px;
+  }
+  .accent-bar{position:absolute; left:0; right:0; bottom:0; height:6px; background:linear-gradient(90deg,var(--warning),var(--warning-deep));}
+  .headline{margin-top:24px; font-family:var(--display); font-weight:700; font-size:33px; max-width:980px; line-height:1.28;}
+
+  .grid{display:grid; grid-template-columns:1.15fr 1fr; gap:24px; margin-top:28px;}
+  .panel{background:#fff; border:1px solid var(--line); border-radius:var(--r-lg); padding:24px 26px; box-shadow:0 10px 26px rgba(24,35,56,.07);}
+  .panel h4{font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--ink-faint); margin-bottom:14px;}
+
+  /* MapSearch mock */
+  .search-box{display:flex; align-items:center; gap:10px; background:#f1f3f6; border:1px solid var(--line); border-radius:999px; padding:10px 16px;}
+  .search-box svg{width:16px;height:16px; color:var(--ink-faint); flex-shrink:0;}
+  .search-box .q{font-family:var(--mono); font-size:14px; color:var(--ink);}
+  .search-box .q .typo{color:var(--hazard,#cf4c2c); text-decoration:line-through wavy rgba(207,76,44,.5);}
+  .result-row{display:flex; align-items:center; gap:12px; padding:12px 4px; border-bottom:1px solid var(--line);}
+  .result-row:last-child{border-bottom:none;}
+  .result-row .r-icon{width:30px;height:30px;border-radius:8px; background:var(--accent-tint); display:flex; align-items:center; justify-content:center; flex-shrink:0;}
+  .result-row .r-icon svg{width:15px;height:15px; color:var(--accent-deep);}
+  .result-row .r-txt{flex:1;}
+  .result-row .r-txt b{font-size:13.5px; display:block;}
+  .result-row .r-txt span{font-size:11.5px; color:var(--ink-faint);}
+  .result-row .r-tag{font-size:10.5px; font-weight:800; color:var(--warning-deep); background:var(--warning-tint); padding:3px 8px; border-radius:999px; white-space:nowrap;}
+
+  .nearby-row{display:flex; align-items:center; gap:12px; padding:10px 4px; border-bottom:1px solid var(--line);}
+  .nearby-row:last-child{border-bottom:none;}
+  .nearby-row .n-dist{font-family:var(--mono); font-size:12.5px; font-weight:700; color:var(--accent-deep); background:var(--accent-tint); border-radius:6px; padding:3px 8px; flex-shrink:0;}
+  .nearby-row .n-txt{flex:1; font-size:13.5px;}
+  .nearby-btn{display:inline-flex; align-items:center; gap:8px; font-size:12.5px; font-weight:700; color:var(--accent-deep); background:var(--accent-tint); border:1px solid rgba(43,95,196,.2); padding:7px 14px; border-radius:999px; margin-bottom:14px;}
+
+  .route-note{display:flex; align-items:flex-start; gap:10px; margin-top:20px; padding-top:16px; border-top:1px solid var(--line); font-size:12.5px; color:var(--ink-sub); line-height:1.55;}
+  .route-note svg{width:16px; height:16px; color:var(--ink-faint); flex-shrink:0; margin-top:1px;}
+  .route-note code{font-family:var(--mono); font-size:11px; background:#f1f3f6; padding:1px 5px; border-radius:4px; color:var(--ink);}
+
+  /* right column facts */
+  .fact{display:flex; gap:12px; padding:13px 0; border-bottom:1px solid var(--line);}
+  .fact:last-child{border-bottom:none;}
+  .fact .f-icon{width:30px;height:30px;border-radius:8px; background:#f1f3f6; display:flex; align-items:center; justify-content:center; flex-shrink:0;}
+  .fact .f-icon svg{width:15px;height:15px; color:var(--ink-sub);}
+  .fact .f-txt b{font-size:14px; display:block; margin-bottom:2px;}
+  .fact .f-txt span{font-size:12.5px; color:var(--ink-sub); line-height:1.45; display:block;}
+  .fact .f-txt code{font-family:var(--mono); font-size:11px; background:#f1f3f6; padding:1px 5px; border-radius:4px;}
+
+  .collections{display:flex; flex-wrap:wrap; gap:7px; margin-top:14px;}
+  .collections span{font-family:var(--mono); font-size:11px; font-weight:600; color:var(--ink-sub); background:#f1f3f6; border:1px solid var(--line); padding:4px 10px; border-radius:6px;}
+
+  .cite{position:absolute; bottom:20px; right:64px; font-size:12.5px; color:var(--ink-sub);}
+</style>
+</head>
+<body>
+<div class="slide" id="slide">
+  <div class="headline">Typo-tolerant, geo-aware search across every incident, report, and audit record.</div>
+
+  <div class="grid">
+    <div class="panel">
+      <h4>Live in the operator dashboard</h4>
+      <div class="search-box">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <span class="q">"<span class="typo">strucure</span> fire 5th"</span>
+      </div>
+      <div style="margin-top:6px;">
+        <div class="result-row">
+          <div class="r-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="9" r="2.2"/></svg></div>
+          <div class="r-txt"><b>Structure fire · 5th &amp; Main</b><span>mosaic_incidents · needs review</span></div>
+          <div class="r-tag">TYPO-TOLERANT MATCH</div>
+        </div>
+      </div>
+
+      <div style="margin-top:20px;">
+        <div class="nearby-btn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="9" r="2.2"/></svg>
+          Nearby within 25 km
+        </div>
+        <div class="nearby-row"><div class="n-dist">1.2 km</div><div class="n-txt">Flooding reported · Elm Creek</div></div>
+        <div class="nearby-row"><div class="n-dist">4.6 km</div><div class="n-txt">Downed power line · Route 9</div></div>
+        <div class="nearby-row"><div class="n-dist">9.8 km</div><div class="n-txt">Wildfire smoke report · Ridge Trail</div></div>
+      </div>
+
+      <div class="route-note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h16v16H4z"/><path d="m9 9 3 3-3 3M14 15h3"/></svg>
+        <span>Both panels hit the same <code>/api/search</code> route. Every response reports <code>source: "typesense" | "fallback"</code> so the operator view never silently degrades.</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h4>Under the hood</h4>
+      <div class="fact">
+        <div class="f-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20l6-16 6 16M7 14h6"/></svg></div>
+        <div class="f-txt"><b>Typo tolerance</b><span><code>num_typos: 2</code> · one bad keystroke still finds the right incident</span></div>
+      </div>
+      <div class="fact">
+        <div class="f-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="9" r="2.2"/></svg></div>
+        <div class="f-txt"><b>Geo filter + nearest-first sort</b><span>Radius search on lat/lon, sorted by distance: powers "Nearby"</span></div>
+      </div>
+      <div class="fact">
+        <div class="f-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h5"/></svg></div>
+        <div class="f-txt"><b>Debounced reindex</b><span>400ms after every mutation: full rebuild, not incremental, deliberately simple at current data volume</span></div>
+      </div>
+      <div class="fact">
+        <div class="f-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></div>
+        <div class="f-txt"><b>Graceful fallback</b><span>Optional, like every other integration: unset and MOSAIC still runs on in-memory substring + distance search</span></div>
+      </div>
+
+      <h4 style="margin-top:18px;">Collections indexed</h4>
+      <div class="collections">
+        <span>mosaic_incidents</span><span>mosaic_reports</span><span>mosaic_submissions</span><span>mosaic_audit</span><span>mosaic_facilities</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="cite">lib/server/search.ts: multiSearch across 4 collections, workspace-scoped filter_by</div>
+  <div class="accent-bar"></div>
+</div>
+<div id="deckNav" style="position:fixed;bottom:22px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;z-index:9999;font-family:ui-sans-serif,system-ui,sans-serif;">
+  <button id="navPrev" style="width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(20,22,28,.72);color:#fff;font-size:18px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;">‹</button>
+  <span style="color:#cfd4de;font-size:12.5px;font-weight:600;min-width:50px;text-align:center;">08 / 13</span>
+  <button id="navNext" style="width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(20,22,28,.72);color:#fff;font-size:18px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;">›</button>
+</div>
+<script>
+  function fit(){var s=document.getElementById('slide');var scale=Math.min(window.innerWidth/1280,window.innerHeight/720,1);s.style.transform='translate(-50%,-50%) scale('+scale+')';}
+  window.addEventListener('resize',fit); fit();
+
+  var prevUrl='slide-07-architecture.html', nextUrl='slide-09-design-system.html';
+  var navPrev=document.getElementById('navPrev'), navNext=document.getElementById('navNext');
+  function goTo(u){ if(u) location.href=u; }
+  if(prevUrl){ navPrev.onclick=function(){goTo(prevUrl);}; } else { navPrev.disabled=true; navPrev.style.opacity='.25'; navPrev.style.cursor='default'; }
+  if(nextUrl){ navNext.onclick=function(){goTo(nextUrl);}; } else { navNext.disabled=true; navNext.style.opacity='.25'; navNext.style.cursor='default'; }
+  document.addEventListener('keydown',function(e){
+    if((e.key==='ArrowRight'||e.key===' ') && nextUrl) goTo(nextUrl);
+    if(e.key==='ArrowLeft' && prevUrl) goTo(prevUrl);
+  });
+</script>
+</body>
+</html>

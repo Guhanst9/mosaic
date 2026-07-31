@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MOSAIC: Design System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-page:#f5f6f8; --ink:#182338; --ink-sub:#5b6678; --ink-faint:#8792a3;
+    --accent:#2b5fc4; --accent-deep:#204a9d; --accent-tint:#eef1fb;
+    --hazard:#cf4c2c; --success:#147a58; --warning:#a26312;
+    --line:rgba(24,35,56,.1); --r-lg:14px; --r-md:10px;
+    --sans:'Inter',ui-sans-serif,system-ui,sans-serif;
+    --display:'Space Grotesk','Inter',sans-serif;
+    --mono:'JetBrains Mono',ui-monospace,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;background:#d8dbe1;overflow:hidden;}
+  body{display:flex;align-items:center;justify-content:center;font-family:var(--sans);}
+  .slide{
+    width:1280px;height:720px;position:absolute;top:50%;left:50%;
+    background:var(--bg-page); color:var(--ink); overflow:hidden;
+    box-shadow:0 40px 100px rgba(0,0,0,.5);
+    padding:56px 64px 0 64px;
+  }
+  .accent-bar{position:absolute; left:0; right:0; bottom:0; height:6px; background:linear-gradient(90deg,var(--accent),var(--accent-deep));}
+  .headline{margin-top:24px; font-family:var(--display); font-weight:700; font-size:34px;}
+
+  .grid{display:grid; grid-template-columns:1.15fr 1fr; gap:28px; margin-top:30px;}
+  .panel{background:#fff; border:1px solid var(--line); border-radius:var(--r-lg); padding:26px 28px; box-shadow:0 10px 26px rgba(24,35,56,.07);}
+  .panel h4{font-size:12.5px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--ink-faint); margin-bottom:16px;}
+
+  .swatches{display:grid; grid-template-columns:repeat(3,1fr); gap:12px;}
+  .sw{border-radius:var(--r-md); overflow:hidden; border:1px solid var(--line);}
+  .sw .fill{height:54px;}
+  .sw .meta{padding:8px 10px; background:#fff;}
+  .sw .name{font-size:12px; font-weight:700;}
+  .sw .hex{font-family:var(--mono); font-size:10.5px; color:var(--ink-faint);}
+
+  .type-row{display:flex; align-items:baseline; gap:18px; padding:14px 0; border-bottom:1px solid var(--line);}
+  .type-row:last-child{border-bottom:none;}
+  .type-row .aa{font-family:var(--display); font-weight:700; font-size:34px; width:64px;}
+  .type-row.body .aa{font-family:var(--sans); font-weight:600;}
+  .type-row .meta2{font-size:13px; color:var(--ink-sub);}
+  .type-row .meta2 b{color:var(--ink); font-weight:700; display:block; font-size:14px;}
+
+  .kbd-row{display:flex; gap:10px; margin-top:16px;}
+  .kbd{display:flex; align-items:center; gap:10px; background:#f1f3f6; border:1px solid var(--line); border-radius:var(--r-md); padding:8px 12px; flex:1;}
+  .kbd kbd{font-family:var(--mono); font-weight:700; font-size:13px; background:#fff; border:1px solid var(--line-strong,rgba(24,35,56,.18)); border-radius:6px; padding:3px 9px; box-shadow:0 2px 0 rgba(24,35,56,.12);}
+  .kbd span{font-size:12.5px; color:var(--ink-sub); font-weight:600;}
+
+  .queue-preview{margin-top:16px; border:1px solid var(--line); border-radius:var(--r-md); padding:14px 16px; display:flex; align-items:center; gap:12px; background:#fafbfc;}
+  .queue-preview .qi-icon{width:34px;height:34px;border-radius:8px; background:var(--accent-tint); display:flex; align-items:center; justify-content:center;}
+  .queue-preview .qi-icon svg{width:16px;height:16px; color:var(--accent-deep);}
+  .queue-preview .qi-txt{flex:1;}
+  .queue-preview .qi-txt b{font-size:13.5px; display:block;}
+  .queue-preview .qi-txt span{font-size:11.5px; color:var(--ink-faint);}
+  .queue-preview .qi-badge{font-size:11px; font-weight:800; padding:3px 9px; border-radius:999px; background:#fbf1de; color:var(--warning);}
+</style>
+</head>
+<body>
+<div class="slide" id="slide">
+  <div class="headline">One visual language, from cover slide to command center</div>
+
+  <div class="grid">
+    <div class="panel">
+      <h4>Color</h4>
+      <div class="swatches">
+        <div class="sw"><div class="fill" style="background:#182338"></div><div class="meta"><div class="name">Navy / Ink</div><div class="hex">#182338</div></div></div>
+        <div class="sw"><div class="fill" style="background:#2b5fc4"></div><div class="meta"><div class="name">Accent</div><div class="hex">#2b5fc4</div></div></div>
+        <div class="sw"><div class="fill" style="background:#cf4c2c"></div><div class="meta"><div class="name">Hazard</div><div class="hex">#cf4c2c</div></div></div>
+        <div class="sw"><div class="fill" style="background:#147a58"></div><div class="meta"><div class="name">Success</div><div class="hex">#147a58</div></div></div>
+        <div class="sw"><div class="fill" style="background:#a26312"></div><div class="meta"><div class="name">Warning</div><div class="hex">#a26312</div></div></div>
+        <div class="sw"><div class="fill" style="background:#f5f6f8"></div><div class="meta"><div class="name">Page</div><div class="hex">#f5f6f8</div></div></div>
+      </div>
+
+      <h4 style="margin-top:24px;">Typography</h4>
+      <div class="type-row">
+        <div class="aa">Aa</div>
+        <div class="meta2"><b>Space Grotesk</b>Display: headlines, stats, section labels</div>
+      </div>
+      <div class="type-row body">
+        <div class="aa">Aa</div>
+        <div class="meta2"><b>Inter</b>Body: copy, UI labels, data</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h4>Operator Triage Keys</h4>
+      <div class="kbd-row">
+        <div class="kbd"><kbd>j</kbd><kbd>k</kbd><span>Navigate</span></div>
+        <div class="kbd"><kbd>a</kbd><span>Approve</span></div>
+        <div class="kbd"><kbd>r</kbd><span>Reject</span></div>
+      </div>
+
+      <h4 style="margin-top:26px;">Applied: Review Queue Item</h4>
+      <div class="queue-preview">
+        <div class="qi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="9" r="2.2"/></svg></div>
+        <div class="qi-txt"><b>Structure fire · 5th &amp; Main</b><span>Match score 74 · text + photo</span></div>
+        <div class="qi-badge">NEEDS REVIEW</div>
+      </div>
+      <div class="queue-preview" style="margin-top:10px;">
+        <div class="qi-icon" style="background:#e5f4ec;"><svg viewBox="0 0 24 24" fill="none" stroke="#147a58" stroke-width="1.8"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></div>
+        <div class="qi-txt"><b>Flooding reported · Elm Creek</b><span>Match score 91 · voice note</span></div>
+        <div class="qi-badge" style="background:#e5f4ec; color:#147a58;">AUTO-FUSED</div>
+      </div>
+
+      <h4 style="margin-top:26px;">Consistency</h4>
+      <div style="font-size:13.5px; color:var(--ink-sub); line-height:1.6;">Same tokens power the public /report form, the operator dashboard, and this deck: one system end to end, not a separate skin for the pitch.</div>
+    </div>
+  </div>
+
+  <div class="accent-bar"></div>
+</div>
+<div id="deckNav" style="position:fixed;bottom:22px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;z-index:9999;font-family:ui-sans-serif,system-ui,sans-serif;">
+  <button id="navPrev" style="width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(20,22,28,.72);color:#fff;font-size:18px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;">‹</button>
+  <span style="color:#cfd4de;font-size:12.5px;font-weight:600;min-width:50px;text-align:center;">09 / 13</span>
+  <button id="navNext" style="width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(20,22,28,.72);color:#fff;font-size:18px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;">›</button>
+</div>
+<script>
+  function fit(){var s=document.getElementById('slide');var scale=Math.min(window.innerWidth/1280,window.innerHeight/720,1);s.style.transform='translate(-50%,-50%) scale('+scale+')';}
+  window.addEventListener('resize',fit); fit();
+
+  var prevUrl='slide-08-search-typesense.html', nextUrl='slide-10-impact.html';
+  var navPrev=document.getElementById('navPrev'), navNext=document.getElementById('navNext');
+  function goTo(u){ if(u) location.href=u; }
+  if(prevUrl){ navPrev.onclick=function(){goTo(prevUrl);}; } else { navPrev.disabled=true; navPrev.style.opacity='.25'; navPrev.style.cursor='default'; }
+  if(nextUrl){ navNext.onclick=function(){goTo(nextUrl);}; } else { navNext.disabled=true; navNext.style.opacity='.25'; navNext.style.cursor='default'; }
+  document.addEventListener('keydown',function(e){
+    if((e.key==='ArrowRight'||e.key===' ') && nextUrl) goTo(nextUrl);
+    if(e.key==='ArrowLeft' && prevUrl) goTo(prevUrl);
+  });
+</script>
+</body>
+</html>

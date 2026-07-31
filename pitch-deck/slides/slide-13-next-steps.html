@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MOSAIC: Next Steps</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-page:#f5f6f8; --ink:#182338; --ink-sub:#5b6678; --ink-faint:#8792a3;
+    --accent:#2b5fc4; --accent-deep:#204a9d; --accent-tint:#eef1fb;
+    --success:#147a58; --success-tint:#e5f4ec; --success-line:#a9d3c1;
+    --line:rgba(24,35,56,.1); --r-lg:14px;
+    --sans:'Inter',ui-sans-serif,system-ui,sans-serif;
+    --display:'Space Grotesk','Inter',sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;background:#d8dbe1;overflow:hidden;}
+  body{display:flex;align-items:center;justify-content:center;font-family:var(--sans);}
+  .slide{
+    width:1280px;height:720px;position:absolute;top:50%;left:50%;
+    background:var(--bg-page); color:var(--ink); overflow:hidden;
+    box-shadow:0 40px 100px rgba(0,0,0,.5);
+    padding:56px 64px 0 64px;
+  }
+  .headline{margin-top:24px; font-family:var(--display); font-weight:700; font-size:36px;}
+
+  .roadmap{display:flex; margin-top:64px; position:relative;}
+  .track{position:absolute; top:11px; left:5%; right:5%; height:2px; background:repeating-linear-gradient(90deg, rgba(24,35,56,.2) 0 8px, transparent 8px 15px);}
+  .stage{flex:1; padding:0 18px; position:relative;}
+  .stage .pip{width:24px;height:24px;border-radius:50%; background:var(--accent); border:4px solid var(--accent-tint); margin-bottom:22px; box-shadow:0 0 0 1px rgba(43,95,196,.3);}
+  .stage h3{font-family:var(--display); font-weight:700; font-size:20px; line-height:1.3; margin-bottom:10px;}
+  .stage p{font-size:14.5px; color:var(--ink-sub); line-height:1.55;}
+  .stage .tag{display:inline-block; margin-top:14px; font-size:11.5px; font-weight:700; color:var(--accent-deep); background:#fff; border:1px solid rgba(43,95,196,.2); padding:4px 10px; border-radius:999px;}
+
+  .bookend{
+    position:absolute; bottom:38px; left:50%; transform:translateX(-50%);
+    background:#182338; color:#fff; padding:14px 34px; border-radius:999px;
+    font-family:var(--display); font-weight:600; font-size:16px; letter-spacing:.01em;
+    box-shadow:0 14px 32px rgba(24,35,56,.28);
+  }
+
+  .today{
+    margin-top:56px; background:#fff; border:1px solid var(--line); border-radius:var(--r-lg);
+    padding:24px 32px; display:flex; align-items:center; gap:24px;
+    box-shadow:0 10px 26px rgba(24,35,56,.06);
+  }
+  .today .today-tag{font-size:11.5px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--success); background:var(--success-tint); border:1px solid var(--success-line); padding:6px 12px; border-radius:999px; flex-shrink:0;}
+  .today p{font-size:15px; color:var(--ink-sub); line-height:1.5;}
+  .today p b{color:var(--ink);}
+</style>
+</head>
+<body>
+<div class="slide" id="slide">
+  <div class="headline">From university trials to dispatch-ready pilot</div>
+
+  <div class="roadmap">
+    <div class="track"></div>
+    <div class="stage">
+      <div class="pip"></div>
+      <h3>University trials</h3>
+      <p>Run MOSAIC on real campus safety reporting: real submissions, real triage, no live 911 exposure yet.</p>
+      <span class="tag">Phase 1</span>
+    </div>
+    <div class="stage">
+      <div class="pip"></div>
+      <h3>Build the credibility case</h3>
+      <p>Trial data becomes the evidence base: match accuracy, time saved, operator load, before anyone touches a real dispatch line.</p>
+      <span class="tag">Phase 2</span>
+    </div>
+    <div class="stage">
+      <div class="pip"></div>
+      <h3>911 dispatch pilot</h3>
+      <p>Take the validated pipeline to a real 911 or 311 center, connected to their CAD system.</p>
+      <span class="tag">Phase 3</span>
+    </div>
+    <div class="stage">
+      <div class="pip"></div>
+      <h3>Scale</h3>
+      <p>Multi-tenant, multi-language: one deployment serving many agencies, each with isolated data and its own audit trail.</p>
+      <span class="tag">Phase 4</span>
+    </div>
+  </div>
+
+  <div class="today">
+    <div class="today-tag">Working today</div>
+    <p><b>Intake, extraction, fusion, triage, and translated reply already run end to end.</b> Every phase above builds on a pipeline that's live, not conceptual.</p>
+  </div>
+
+  <div class="bookend">Giving operators seconds back when every second saves a life.</div>
+</div>
+<div id="deckNav" style="position:fixed;bottom:22px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;z-index:9999;font-family:ui-sans-serif,system-ui,sans-serif;">
+  <button id="navPrev" style="width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(20,22,28,.72);color:#fff;font-size:18px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;">‹</button>
+  <span style="color:#cfd4de;font-size:12.5px;font-weight:600;min-width:50px;text-align:center;">13 / 13</span>
+  <button id="navNext" style="width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(20,22,28,.72);color:#fff;font-size:18px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;">›</button>
+</div>
+<script>
+  function fit(){var s=document.getElementById('slide');var scale=Math.min(window.innerWidth/1280,window.innerHeight/720,1);s.style.transform='translate(-50%,-50%) scale('+scale+')';}
+  window.addEventListener('resize',fit); fit();
+
+  var prevUrl='slide-12-pricing.html', nextUrl=null;
+  var navPrev=document.getElementById('navPrev'), navNext=document.getElementById('navNext');
+  function goTo(u){ if(u) location.href=u; }
+  if(prevUrl){ navPrev.onclick=function(){goTo(prevUrl);}; } else { navPrev.disabled=true; navPrev.style.opacity='.25'; navPrev.style.cursor='default'; }
+  if(nextUrl){ navNext.onclick=function(){goTo(nextUrl);}; } else { navNext.disabled=true; navNext.style.opacity='.25'; navNext.style.cursor='default'; }
+  document.addEventListener('keydown',function(e){
+    if((e.key==='ArrowRight'||e.key===' ') && nextUrl) goTo(nextUrl);
+    if(e.key==='ArrowLeft' && prevUrl) goTo(prevUrl);
+  });
+</script>
+</body>
+</html>

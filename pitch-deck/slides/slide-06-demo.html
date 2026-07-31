@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MOSAIC: Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-page:#f5f6f8; --ink:#182338; --ink-sub:#5b6678; --ink-faint:#8792a3;
+    --accent:#2b5fc4; --accent-deep:#204a9d; --accent-tint:#eef1fb;
+    --success:#147a58; --success-tint:#e5f4ec; --success-line:#a9d3c1;
+    --warning:#a26312; --warning-tint:#fbf1de;
+    --line:rgba(24,35,56,.1); --r-lg:14px;
+    --sans:'Inter',ui-sans-serif,system-ui,sans-serif;
+    --display:'Space Grotesk','Inter',sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;background:#d8dbe1;overflow:hidden;}
+  body{display:flex;align-items:center;justify-content:center;font-family:var(--sans);}
+  .slide{
+    width:1280px;height:720px;position:absolute;top:50%;left:50%;
+    background:var(--bg-page); color:var(--ink); overflow:hidden;
+    box-shadow:0 40px 100px rgba(0,0,0,.5);
+    padding:56px 64px 0 64px;
+  }
+  .accent-bar{position:absolute; left:0; right:0; bottom:0; height:6px; background:linear-gradient(90deg,var(--accent),var(--accent-deep));}
+  .headline{margin-top:24px; font-family:var(--display); font-weight:700; font-size:34px;}
+  .sub{margin-top:8px; font-size:16px; color:var(--ink-sub);}
+
+  .pipeline{display:flex; align-items:flex-start; margin-top:56px; position:relative;}
+  .node{flex:1; display:flex; flex-direction:column; align-items:center; text-align:center; position:relative; z-index:2;}
+  .node .circle{width:78px; height:78px; border-radius:50%; background:#fff; border:2px solid var(--accent); display:flex; align-items:center; justify-content:center; box-shadow:0 10px 24px rgba(24,35,56,.1);}
+  .node .circle svg{width:32px; height:32px; color:var(--accent-deep);}
+  .node .step-num{font-size:11px; font-weight:800; color:var(--ink-faint); letter-spacing:.1em; margin-top:16px;}
+  .node h4{font-family:var(--display); font-weight:700; font-size:18px; margin-top:6px;}
+  .node p{font-size:13px; color:var(--ink-sub); margin-top:8px; max-width:170px; line-height:1.45;}
+  .node .code{margin-top:10px; font-size:11px; font-weight:700; color:var(--accent-deep); background:var(--accent-tint); border:1px solid rgba(43,95,196,.18); padding:3px 9px; border-radius:6px;}
+
+  .connector{position:absolute; top:39px; left:0; right:0; height:2px; background:repeating-linear-gradient(90deg, var(--line) 0 8px, transparent 8px 14px); z-index:1;}
+
+  .footer-strip{
+    margin-top:56px; background:#fff; border:1px solid var(--line); border-radius:var(--r-lg);
+    padding:22px 30px; display:flex; align-items:center; justify-content:space-between;
+    box-shadow:0 10px 26px rgba(24,35,56,.07);
+  }
+  .footer-strip .lbl{font-size:12.5px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--ink-faint);}
+  .footer-strip .chip{display:inline-flex; align-items:center; gap:6px; font-size:13px; font-weight:600; padding:6px 13px; border-radius:999px; margin-left:10px;}
+  .chip.gray{background:#f1f3f6; color:var(--ink-sub);}
+  .chip.success{background:var(--success-tint); color:var(--success); border:1px solid var(--success-line);}
+  .chip.warn{background:var(--warning-tint); color:var(--warning);}
+</style>
+</head>
+<body>
+<div class="slide" id="slide">
+  <div class="headline">From raw signal to operator action</div>
+  <div class="sub">One pipeline, every channel: text, SMS, voice, and external feeds all pass through the same five stages.</div>
+
+  <div class="pipeline">
+    <div class="connector"></div>
+    <div class="node">
+      <div class="circle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
+      <div class="step-num">STEP 01</div>
+      <h4>Submit</h4>
+      <p>Reporter sends text, photo, voice, or location via /report or SMS.</p>
+      <div class="code">processSubmission</div>
+    </div>
+    <div class="node">
+      <div class="circle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h5"/></svg></div>
+      <div class="step-num">STEP 02</div>
+      <h4>Extract</h4>
+      <p>Structured fields pulled from raw evidence via AI extraction.</p>
+      <div class="code">extractEmergency</div>
+    </div>
+    <div class="node">
+      <div class="circle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="8" cy="8" r="4"/><circle cx="16" cy="16" r="4"/><path d="M11 11l2 2"/></svg></div>
+      <div class="step-num">STEP 03</div>
+      <h4>Match / Fuse</h4>
+      <p>0–100 score decides new incident, review, or auto-fuse.</p>
+      <div class="code">ingest</div>
+    </div>
+    <div class="node">
+      <div class="circle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h.01M11 9h.01M15 9h.01M7 13h10"/></svg></div>
+      <div class="step-num">STEP 04</div>
+      <h4>Triage</h4>
+      <p>Operator reviews the queue with j / k / a / r keystrokes.</p>
+      <div class="code">quickApprove / quickReject</div>
+    </div>
+    <div class="node">
+      <div class="circle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 11.5a8.4 8.4 0 0 1-8.9 8.4 8.5 8.5 0 0 1-4-1L3 20l1.1-5a8.4 8.4 0 0 1 1.7-9.5 8.4 8.4 0 0 1 11.9 0 8.4 8.4 0 0 1 2.3 5.9z"/></svg></div>
+      <div class="step-num">STEP 05</div>
+      <h4>Reply</h4>
+      <p>Auto-translated SMS closes the loop back to the reporter.</p>
+      <div class="code">translateReply</div>
+    </div>
+  </div>
+
+  <div class="footer-strip">
+    <div><span class="lbl">Same pipeline for</span><span class="chip gray">SMS</span><span class="chip gray">Voice calls</span><span class="chip gray">USGS / NASA EONET / NWS</span></div>
+    <div><span class="chip success">Full audit trail</span><span class="chip warn">Human review on ambiguous match</span></div>
+  </div>
+
+  <div class="accent-bar"></div>
+</div>
+<div id="deckNav" style="position:fixed;bottom:22px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;z-index:9999;font-family:ui-sans-serif,system-ui,sans-serif;">
+  <button id="navPrev" style="width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(20,22,28,.72);color:#fff;font-size:18px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;">‹</button>
+  <span style="color:#cfd4de;font-size:12.5px;font-weight:600;min-width:50px;text-align:center;">06 / 13</span>
+  <button id="navNext" style="width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(20,22,28,.72);color:#fff;font-size:18px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;">›</button>
+</div>
+<script>
+  function fit(){var s=document.getElementById('slide');var scale=Math.min(window.innerWidth/1280,window.innerHeight/720,1);s.style.transform='translate(-50%,-50%) scale('+scale+')';}
+  window.addEventListener('resize',fit); fit();
+
+  var prevUrl='slide-05-solution.html', nextUrl='slide-07-architecture.html';
+  var navPrev=document.getElementById('navPrev'), navNext=document.getElementById('navNext');
+  function goTo(u){ if(u) location.href=u; }
+  if(prevUrl){ navPrev.onclick=function(){goTo(prevUrl);}; } else { navPrev.disabled=true; navPrev.style.opacity='.25'; navPrev.style.cursor='default'; }
+  if(nextUrl){ navNext.onclick=function(){goTo(nextUrl);}; } else { navNext.disabled=true; navNext.style.opacity='.25'; navNext.style.cursor='default'; }
+  document.addEventListener('keydown',function(e){
+    if((e.key==='ArrowRight'||e.key===' ') && nextUrl) goTo(nextUrl);
+    if(e.key==='ArrowLeft' && prevUrl) goTo(prevUrl);
+  });
+</script>
+</body>
+</html>
