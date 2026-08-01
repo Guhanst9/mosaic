@@ -391,9 +391,14 @@ export async function searchCampusFacilities(query: string, workspaceId = "defau
       .map(hit => (hit.document as { id?: unknown }).id)
       .filter((id): id is string => typeof id === "string")
       .map(sourceId);
-    const localOrder = rankLocalFacilities(query, workspaceId, facilitiesForWorkspace(workspaceId).length)
-      .map(facility => facility.id);
+    // Typesense always returns its closest result, even when every result is unrelated. Keep its
+    // typo-aware ordering, but accept only facilities that also pass the deterministic relevance
+    // threshold. This prevents arbitrary campus assignments for places such as "Cedar Bridge".
+    const localMatches = rankLocalFacilities(query, workspaceId, facilitiesForWorkspace(workspaceId).length);
+    const localOrder = localMatches.map(facility => facility.id);
+    const relevantIds = new Set(localOrder);
     const facilities = ids
+      .filter(id => relevantIds.has(id))
       .map(id => facilitiesForWorkspace(workspaceId).find(item => item.id === id))
       .filter((facility): facility is FacilityRecord => Boolean(facility))
       .sort((left, right) => {
@@ -403,7 +408,7 @@ export async function searchCampusFacilities(query: string, workspaceId = "defau
       });
     return facilities.length
       ? { facilities, source: "typesense" }
-      : { facilities: rankLocalFacilities(query, workspaceId, limit), source: "fallback" };
+      : { facilities: localMatches.slice(0, limit), source: "fallback" };
   } catch (error) {
     console.error("[search] campus facility search failed", error instanceof Error ? error.message : error);
     return { facilities: rankLocalFacilities(query, workspaceId, limit), source: "fallback" };

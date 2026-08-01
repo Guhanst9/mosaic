@@ -520,12 +520,29 @@ export function resolveLocationDetails(input: {
   });
 }
 
-export function inferWorkspaceForPublicReport(input: { workspaceSlug?: string; text?: string; locationText?: string; lat?: number; lon?: number }) {
-  // Route to a campus tenant ONLY on an explicit, high-confidence signal: the reporter used
-  // the campus report page, or their device coordinates are physically on that campus. Never
-  // infer a tenant from free report text — a generic word like "hospital" or "stadium" would
-  // silently misfile a default-workspace emergency into a campus queue its operators can't see.
-  if (input.workspaceSlug && isCampusWorkspace(input.workspaceSlug)) return normalizeWorkspaceId(input.workspaceSlug);
+export function inferWorkspaceForPublicReport(input: {
+  workspaceSlug?: string;
+  facilityId?: string;
+  text?: string;
+  locationText?: string;
+  lat?: number;
+  lon?: number;
+}) {
+  // Device coordinates describe the emergency location when the reporter explicitly shares
+  // them. Do not let the page they opened force a California (or otherwise off-campus) report
+  // into a Seattle campus queue. A reporter-selected directory facility remains an intentional
+  // override for someone reporting a campus emergency while physically elsewhere.
+  if (input.workspaceSlug && isCampusWorkspace(input.workspaceSlug)) {
+    const requestedWorkspace = normalizeWorkspaceId(input.workspaceSlug);
+    const hasCoordinates = Number.isFinite(input.lat) && Number.isFinite(input.lon);
+    const selectedFacility = input.facilityId && facilitiesForWorkspace(requestedWorkspace)
+      .some(facility => facility.id === input.facilityId);
+    if (!hasCoordinates || isOnCampus(requestedWorkspace, input.lat, input.lon) || selectedFacility) {
+      return requestedWorkspace;
+    }
+  }
+  // Route to a campus tenant only on a high-confidence geographic signal. Never infer a tenant
+  // from free report text; generic or fuzzy words can otherwise hide a report in the wrong queue.
   for (const workspaceId of [UW_WORKSPACE_ID, SEATTLEU_WORKSPACE_ID] as const) {
     if (isOnCampus(workspaceId, input.lat, input.lon)) return workspaceId;
   }

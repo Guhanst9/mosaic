@@ -15,6 +15,7 @@ export async function POST(request: NextRequest) {
     const input = publicReportInitSchema.parse(await request.json());
     const workspaceId = inferWorkspaceForPublicReport({
       workspaceSlug: input.workspaceSlug,
+      facilityId: input.facilityId,
       text: input.text,
       locationText: input.locationText,
       lat: input.lat,

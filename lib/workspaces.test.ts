@@ -105,6 +105,25 @@ describe("Seattle University campus workspace", () => {
     expect(inferWorkspaceForPublicReport({ text: "Smoke in SINE 200" })).toBe(DEFAULT_WORKSPACE_ID);
   });
 
+  it("lets shared off-campus device coordinates override the campus report page", () => {
+    expect(inferWorkspaceForPublicReport({
+      workspaceSlug: SEATTLEU_WORKSPACE_ID,
+      text: "Flood water is rising near Cedar Bridge",
+      lat: 34.0522,
+      lon: -118.2437
+    })).toBe(DEFAULT_WORKSPACE_ID);
+  });
+
+  it("keeps an off-site reporter in the campus workspace after an explicit facility selection", () => {
+    expect(inferWorkspaceForPublicReport({
+      workspaceSlug: SEATTLEU_WORKSPACE_ID,
+      facilityId: "seattleu-sinegal",
+      text: "Smoke in SINE 200",
+      lat: 34.0522,
+      lon: -118.2437
+    })).toBe(SEATTLEU_WORKSPACE_ID);
+  });
+
   it("ships five clearly marked training scenarios", () => {
     expect(seattleuInitialState(blankState).seedReports).toHaveLength(5);
   });

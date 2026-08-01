@@ -15,4 +15,8 @@ describe("campus facility fallback search", () => {
   it("does not leak facilities into the default workspace", () => {
     expect(rankLocalFacilities("Lemieux", "default")).toEqual([]);
   });
+
+  it("does not invent a campus facility for an unrelated landmark", () => {
+    expect(rankLocalFacilities("Flood water is rising near Cedar Bridge", SEATTLEU_WORKSPACE_ID)).toEqual([]);
+  });
 });
